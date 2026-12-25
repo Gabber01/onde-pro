@@ -12,7 +12,7 @@ uniform vec3 path;
 uniform vec3 room;
 uniform vec3 water;
 uniform float twilight;
-float lawn(vec2 v){
+float estateGrassNoise(vec2 v){
  vec3 p=fract(vec3(v.xyx)*vec3(.1031,.1030,.0973));
  p+=dot(p,p.yzx+33.33);
  return fract((p.x+p.y)*p.z);
@@ -218,7 +218,7 @@ void main(){
   light+=room*(.74*exp(-.27*sq(z+.51)-.046*sq(P.x+4.6))+.68*exp(-.29*sq(z-11.6)-.12*sq(P.x-11.86))+.62*exp(-.6*sq(z-.45)-.75*sq(P.x-.67)));
  }
  if(m==22){base=y>1.56&&P.x>0.&&P.x<1.?vec3(.42,.85,1.):vec3(1.,.68,.26);ambient=vec3(1.);}
- if(m==6){base=mix(base,vec3(.342,.485,.24)*(.74+.46*lawn(floor(P.xz*vec2(165.,88.)))+.12*lawn(floor(P.xz*21.))),1.-smoothstep(3.,15.,dist));base*=vec3(1.16,1.,.88);}
+ if(m==6){base=mix(base,vec3(.342,.485,.24)*(.74+.46*estateGrassNoise(floor(P.xz*vec2(165.,88.)))+.12*estateGrassNoise(floor(P.xz*21.))),1.-smoothstep(3.,15.,dist));base*=vec3(1.16,1.,.88);}
  if(m==15)light+=room*.3;
  if(m==15||m==2||m==3||m==6){
   light+=room*(.69*exp(-.49*sq(z+.7)-.075*sq(P.x+10.15))+.35*exp(-.52*sq(z-2.8)-.043*sq(P.x+5.4)));
