@@ -100,8 +100,9 @@ mirror.addComponent('camera',{layers:[0],priority:0,renderTarget:target,aspectRa
 app.root.addChild(cam);app.root.addChild(mirror);
 app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
 app.setCanvasResolution(pc.RESOLUTION_AUTO);
-function resize(){ 
- device.maxPixelRatio=Math.min(1.8,devicePixelRatio,2200/innerWidth);
+let renderScale=1;
+function resize(){
+ device.maxPixelRatio=renderScale*Math.min(1.8,devicePixelRatio,2200/innerWidth);
  app.resizeCanvas(innerWidth,innerHeight);
  mirror.camera.aspectRatio=innerWidth/innerHeight;
  cam.camera.fov=mirror.camera.fov=innerWidth<innerHeight?57:43;
@@ -186,7 +187,10 @@ canvas.onpointermove=e=>{
  const before=touches.size===2?span():0;
  touches.set(e.pointerId,[e.clientX,e.clientY]);
  if(before){zoom(before/Math.max(1,span()));return}
- goal[0]-=(e.clientX-old[0])*.0053;goal[1]=clamp(goal[1]+(e.clientY-old[1])*.004,-.065,1.38);
+ // A drag follows the same fraction of the viewport on large and small displays.
+ const dx=(e.clientX-old[0])/clamp(innerWidth,720,3400),dy=(e.clientY-old[1])/clamp(innerHeight,550,1800);
+ goal[0]-=dx*4.25;goal[1]=clamp(goal[1]+dy*1.95,-.065,1.38);
+ state[0]=goal[0];state[1]=goal[1];
  dirty=true;
 };
 canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=e=>touches.delete(e.pointerId);
@@ -223,7 +227,18 @@ async function load(){
  const pool=material('pool',waterShader);
  studio=createStudio(house,products,vertices,props,indices,originals,pool);pool.setParameter('reflection',rt);
  add('Pool',[2.96,.092,12.8,8.9,.092,12.8,8.9,.092,3.4,2.96,.092,3.4],new Float32Array(16),[0,1,2,0,2,3],pool,waterLayer.id);
- let elapsed=0;
+ let elapsed=0,slow=0,quiet=0,mirrorPending=false;
+ // Lower pixel cost only when input is missing frame deadlines. Restore full detail on release.
+ function adapt(dt,busy){
+  if(busy){
+   quiet=0;
+   slow=dt>.019?slow+1:Math.max(0,slow-1);
+   if(slow>=4&&renderScale===1){renderScale=.74;resize()}
+  }else{
+   slow=0;quiet+=dt;
+   if(quiet>.18&&renderScale!==1){renderScale=1;resize()}
+  }
+ }
  app.on('update',dt=>{
   elapsed+=dt;
   if(spin){goal[0]+=dt*.151;dirty=true}
@@ -247,6 +262,8 @@ async function load(){
   const lookY=y-2*r*raised*Math.tan(cam.camera.fov*Math.PI/360);
   cam.setPosition(a,h,b);cam.lookAt(x,lookY,z);
   mirror.setPosition(a,.184-h,b);mirror.lookAt(x,.184-lookY,z);
+  const adjusting=studio.adjusting;
+  adapt(dt,spin||touches.size>0||adjusting||moving);
   const cameraChanged=dirty||moving;
   const blend=1-Math.exp(-dt*8);
   zones.forEach((zone,i)=>{
@@ -260,7 +277,11 @@ async function load(){
   });
   studio.tick(cameraChanged);
   // Water ripples only alter UVs. Reuse the pool reflection until the camera or lighting changes.
-  const refreshMirror=dirty||moving;
+  // The water can reuse its previous reflection during a fixture drag.
+  // A final frame refreshes it even when the last pointer event didn't change the light.
+  if(adjusting&&dirty)mirrorPending=true;
+  if(mirrorPending&&!adjusting){dirty=true;mirrorPending=false}
+  const refreshMirror=moving||dirty&&!adjusting;
   if(mirror.camera.enabled!==refreshMirror)mirror.camera.enabled=refreshMirror;
   pool.setParameter('pixels',[device.width,device.height]);pool.setParameter('seconds',elapsed);
   const visible=cam.camera.worldToScreen(new pc.Vec3(5.9,.1,8));

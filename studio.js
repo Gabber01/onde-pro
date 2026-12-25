@@ -258,7 +258,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  <div class="glass">
  <button title="Отменить" id="undo" aria-label="Отменить">${icon('M4 10l5-5M4 10l5 5M4 10h11a5 5 0 010 10h-4')}</button>
  <button title="Повторить" id="redo" aria-label="Повторить">${icon('M20 10l-5-5M20 10l-5 5M20 10H9a5 5 0 000 10h4')}</button>
- <button id="markers" title="Метки, чистый вид или номера" aria-label="Метки приборов">${icon('M12 22S4 14 4 9a8 8 0 1116 0c0 5-8 13-8 13zM15 9a3 3 0 11-6 0 3 3 0 016 0z')}<span class="sr">Метки</span></button></div></div>
+ <button id="markers" title="Показать или скрыть номера приборов" aria-label="Номера приборов">${icon('M12 22S4 14 4 9a8 8 0 1116 0c0 5-8 13-8 13zM15 9a3 3 0 11-6 0 3 3 0 016 0z')}<span class="sr">Метки</span></button></div></div>
  <div id="drawer" hidden><div class="cap">
  <div class="tabs r"><button id="pickTab">Светильники</button><button id="myTab">На участке</button><button aria-label="Закрыть каталог" class="x">${xIcon}</button></div>
  <div id="swapTitle" hidden></div><div id="searchBox"><input id="query" type="search" placeholder="Серия, артикул или мощность" aria-label="Найти светильник">
@@ -266,7 +266,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  <small id="matches"></small></div>
  <div id="projectActions" class="r" hidden><select id="zoneFilter" aria-label="Зона"></select><button id="bill">Список ↓</button><button id="clearMine">Убрать мои</button></div>
  <div id="inventory" hidden class="r"><button id="placed">Установлены</button><button id="removed">Снятые</button></div></div><small id="photoLoad" role="status" hidden></small><div id="models"></div>${baseControl}</div>
- <div id="inspector" hidden></div><div id="hoverName" hidden role="tooltip"></div>
+ <div id="inspector" hidden></div><div id="hoverName" hidden role="group" aria-label="Светильник"></div>
  <div id="placing" hidden><div></div><button>Отмена</button></div><div id="notice" role="status" hidden></div>`);
  const drawer=$('#drawer'),editor=$('#inspector'),tags=$('#tags'),hint=$('.hint'),placing=$('#placing');
  let eventTimer;
@@ -286,16 +286,43 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   }
  }
  const caption=$('#hoverName');
+ const sections=['akcentnye-svetilniki','lineynye-svetilniki','gruntovye-svetilniki','svetilniki-bollard','podvodnye-svetilniki','akcentnye-svetilniki'];
+ const sectionNames=['Акцентные','Линейные','Грунтовые','Болларды','Подводные','Акцентные'];
+ function productLink(card,short=false){
+  const a=document.createElement('a');
+  a.href=card.url||'https://ondelight.ru/catalog/'+sections[card.scene]+'/';
+  a.target='_blank';a.rel='noopener noreferrer';a.className='productLink';
+  a.textContent=short?'На сайт ↗':card.url?'Карточка ОНДЕ ↗':sectionNames[card.scene]+' в каталоге ОНДЕ ↗';
+  a.title=card.url?'Открыть '+card.id+' на сайте ОНДЕ':'Раздел каталога ОНДЕ · '+sectionNames[card.scene];
+  a.setAttribute('aria-label',a.title);a.draggable=false;
+  return a
+ }
+ let hoverTimer,hovered=null;
+ function hideCard(){clearTimeout(hoverTimer);caption.hidden=true;hovered=null}
+ function leaveCard(){
+  clearTimeout(hoverTimer);
+  hoverTimer=setTimeout(()=>{
+   if(!caption.matches(':hover')&&!caption.querySelector(':focus-visible')&&!hovered?.matches(':hover,:focus-visible'))hideCard()
+  },210)
+ }
+ caption.onpointerenter=()=>clearTimeout(hoverTimer);
+ caption.onpointerleave=caption.onfocusout=leaveCard;
+ window.addEventListener('resize',hideCard);
+ canvas.addEventListener('pointerdown',hideCard);
+ canvas.addEventListener('wheel',hideCard,{passive:true});
  function hover(tag,i){
-  const d=items()[i];if(!d||draft||drag||tag.hidden)return;
-  const r=tag.getBoundingClientRect();
-  caption.textContent=lampName(d);
-  const info=document.createElement('small');
-  info.textContent=area(d)+' · '+(d.on?d.level+'%':'Выключен')+(tune(d).ies?' · '+modeLabel(d):'');
-  caption.append(info);caption.hidden=false;
-  const w=caption.offsetWidth;
+  const d=items()[i];if(!d||draft||drag||tag.hidden||touches.size||spin||selection===i&&!editor.hidden)return;
+  clearTimeout(hoverTimer);
+  if(hovered===tag&&!caption.hidden)return;
+  hovered=tag;tag.hx=tag.sx;tag.hy=tag.sy;
+  const r=tag.getBoundingClientRect(),card=tune(d);
+  const title=document.createElement('b'),info=document.createElement('small');
+  title.textContent=lampName(d);
+  info.textContent=area(d)+' · '+(d.on?d.level+'%':'Выключен')+(card.ies?' · '+modeLabel(d):'');
+  caption.replaceChildren(title,info,productLink(card));caption.hidden=false;
+  const w=caption.offsetWidth,h=caption.offsetHeight;
   caption.style.left=clamp(r.left+r.width/2-w/2,6,innerWidth-w-6)+'px';
-  caption.style.top=(r.top<80?r.bottom+4:r.top-caption.offsetHeight-4)+'px'
+  caption.style.top=(r.top<h+12?r.bottom+3:r.top-h-3)+'px'
  }
  function items(){return project.items}
  function history(before){
@@ -354,8 +381,11 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  let visualList=[],lastSettings='';
  function marker(num){
   const t=document.createElement('button');t.className='tag';
-  t.onpointerenter=t.onfocus=()=>hover(t,num);t.onpointerleave=t.onblur=()=>caption.hidden=true;
-  t.onpointerdown=e=>{caption.hidden=true;if(e.button!==0)return;manual();beginDrag(e,num,t,false)};
+  t.onpointerenter=e=>{if(e.pointerType!=='touch')hover(t,num)};
+  t.onfocus=()=>{if(t.matches(':focus-visible'))hover(t,num)};
+  t.onpointerleave=t.onblur=leaveCard;
+  t.onkeydown=e=>{if(e.key==='Tab'&&!e.shiftKey&&!caption.hidden&&hovered===t){e.preventDefault();caption.querySelector('a').focus()}};
+  t.onpointerdown=e=>{hideCard();if(e.button!==0)return;manual();beginDrag(e,num,t,false)};
   t.onclick=e=>{if(e.detail===0)inspect(num)};
   return t
  }
@@ -386,7 +416,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    if(d!==preview&&length>.16&&pick(0,0,false,ray.mulScalar(1/length),length-.16))return;
    xy.hide=false;xy.x=screen.x;xy.y=screen.y
   });
-  let hoverIndex=-1;
+  if(hovered&&(spin||touches.size||hovered.hidden))hideCard();
   visualList.forEach((d,i)=>{
    const tag=tags.children[i],xy=positions[i],ghost=d===preview;
    if(tag.hidden!==xy.hide)tag.hidden=xy.hide;
@@ -398,37 +428,42 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    if(changed||tag.item!==d){
     tag.item=d;
     tag.classList.toggle('preview',ghost);tag.classList.toggle('current',selection===i);
-    const no=ghost?'+':String(displayNo(d));
+    const no=ghost?'':String(displayNo(d));
     if(tag.textContent!==no)tag.textContent=no;
     const name=lampName(d);
     if(tag.getAttribute('aria-label')!==name)tag.setAttribute('aria-label',name);
     tag.classList.toggle('mine',!isHome(d));tag.classList.toggle('dim',!d.on)
    }
-   if(!caption.hidden&&tag.matches(':hover'))hoverIndex=i
+   if(hovered===tag&&(Math.abs(tag.sx-hovered.hx)>3||Math.abs(tag.sy-hovered.hy)>3))hideCard()
   });
-  if(hoverIndex>=0)hover(tags.children[hoverIndex],hoverIndex)
+
  }
  function render(){
   $('#total').textContent=items().filter(d=>project.base||!isHome(d)).length;
   $('#markers').classList.toggle('on',showTags);tags.classList.toggle('numbered',showTags);$('#markers').setAttribute('aria-pressed',showTags);
   $('#undo').disabled=!undo.length;$('#redo').disabled=!redo.length;
   document.querySelectorAll('.base').forEach(b=>b.checked=project.base);
-  caption.hidden=true;
+  hideCard();
   if(!drawer.hidden&&page)listModels();
   rebuild();tick();for(const t of tags.children)t.classList.remove('located')
  }
  function dismiss(){
+  const needsRestore=!!preview;
   pendingProbe=null;
   replaceId=-1;$('#installed').classList.remove('active');aiming=false;selection=-1;moveId=-1;draft=preview=null;
   drawer.hidden=editor.hidden=placing.hidden=true;$('#catalog').classList.remove('on');
-  tags.classList.remove('placing');canvas.classList.remove('cross');$('#notice').hidden=true;
-  render()
+  tags.classList.remove('placing');canvas.classList.remove('cross','blocked');placing.classList.remove('blocked');$('#notice').hidden=true;
+  hideCard();
+  if(needsRestore)render();
+  else for(const tag of tags.children)tag.classList.remove('located','current')
  }
  $('#markers').onclick=()=>{
-   const clean=tags.classList.contains('clean');
-   tags.classList.toggle('clean',!clean&&!showTags);showTags=clean;
-   render();notify(clean?'Номера приборов':showTags?'Номера':'Метки '+(tags.classList.contains('clean')?'скрыты':'включены'))
-  };
+  showTags=!showTags;
+  $('#markers').classList.toggle('on',showTags);
+  $('#markers').setAttribute('aria-pressed',showTags);
+  tags.classList.toggle('numbered',showTags);
+  hideCard()
+ };
  document.addEventListener('change',e=>{
   if(e.target.matches('.base'))change(()=>project.base=e.target.checked);
  });
@@ -528,7 +563,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
      action.setAttribute('aria-label',(d.on?'Погасить ':'Включить ')+lampName(d));
      action.onclick=()=>{activate();change(()=>{if(hidden)project.base=true;d.on=hidden||!d.on;d.level||=80})};
     }
-    row.append(btn,action);
+    row.append(btn,productLink(card,true),action);
     if(!showRemoved){
      const del=document.createElement('button');del.className='rowDelete';del.innerHTML=xIcon;
      del.setAttribute('aria-label','Снять '+lampName(d));
@@ -547,14 +582,16 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   if(!list.length)root.innerHTML='<p class="empty">Измените запрос или фильтр</p>';
   list.forEach(card=>{
    const btn=document.createElement('button');btn.className='model';
-   btn.innerHTML='<img loading="lazy" draggable="false" alt="" src="'+card.photo+'"><span><b></b><small></small></span><em>'+(replaceId<0?'+':'↔')+'</em>';
+   btn.innerHTML='<img loading="lazy" draggable="false" alt="" src="'+card.photo+'"><span><b></b><small></small></span>';
+   btn.title=replaceId<0?'Разместить на участке':'Заменить прибор';
    btn.querySelector('img').dataset.photo=card.id;
    btn.querySelector('b').textContent=card.id;
    btn.querySelector('small').textContent=modes[card.kind]+' · '+card.power;
    if(card.ies){const badge=document.createElement('strong');badge.className='ies';badge.textContent='IES';btn.querySelector('b').prepend(badge)}
    btn.onclick=()=>replaceId<0?start(make(card)):swapCard(card);
    if(replaceId<0)btn.onpointerdown=e=>{if(e.button===0&&e.pointerType==='mouse')beginDrag(e,card,btn,true)};
-   root.append(btn)
+   const row=document.createElement('div');row.className='catalogRow';
+   row.append(btn,productLink(card,true));root.append(row)
   })
  }
  $('#query').oninput=listModels;
@@ -592,7 +629,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   dismiss();if(!panel.hidden)$('#close').click();
   selection=i;
   const d=items()[i],card=tune(d);
-  tags.classList.remove('clean');
+  hideCard();
   const xy=cam.camera.worldToScreen(new pc.Vec3(...d.center));
   editor.classList.toggle('right',xy.x<innerWidth*.5);
   const adjustment=(id,name,min,max)=>'<label class="adjustment"><span class="r">'+name+'<output id="'+id+'Out"></output></span><input aria-label="'+name+'" type="range" id="'+id+'" min="'+min+'" max="'+max+'"></label>';
@@ -609,7 +646,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   ${card.kind===2?adjustment('tilt',isGround?'От вертикали':'От стены',isGround?1:-15,85):[3,5].includes(card.kind)?adjustment('tilt','Наклон луча',0,85):''}
   ${options.length>1?'<label class="r">Оптика<select id="optic" aria-label="Оптика">'+options.map(v=>'<option value="'+v+'">'+angleName(v)+(card.ies&&!card.ies.options[v]?' · эскиз':card.ies&&card.id.includes('RGBW')&&!card.ies.options[v]?.white?' · только RGB':'')+'</option>').join('')+'</select></label>':'<small>'+(card.optic||'Условная форма луча')+'</small>'}
   <div class="ops r"><button id="aim" ${[3,4,5].includes(card.scene)?'hidden':''} title="Направить свет в выбранную точку">Навести</button><button id="reposition">Перенести</button><button id="duplicate">Ещё один</button></div><div class="r aux"><button id="swap" ${[4,5].includes(card.scene)?'hidden':''}>Заменить из каталога</button><button id="remove" aria-label="Удалить светильник" title="Удалить">${icon('M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7')} Снять</button></div>
-  <div class="r" style="margin-bottom:10px"><a ${card.url?'':'hidden'} href="${card.url||'#'}" rel="noopener" target="_blank">Карточка ОНДЕ ↗</a><small id="photoMode"></small>${card.ies?'<a href="'+card.ies.url+'" title="Архив производителя">Скачать IES</a>':''}</div>`;
+  <div class="r" style="margin-bottom:10px">${productLink(card).outerHTML}<small id="photoMode"></small>${card.ies?'<a href="'+card.ies.url+'" title="Архив производителя">Скачать IES</a>':''}</div>`;
   editor.querySelector('img').dataset.photo=card.id;
   editor.hidden=false;editor.scrollTop=0;
   $('#inspector .x').onclick=dismiss;
@@ -639,7 +676,8 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    };
    b.onchange=()=>{if(editStart)history(editStart);editStart=null}
   });
-  updateFields();render()
+  updateFields();tags.children[i]?.classList.add('current');
+  dirty=true
  }
  function activate(){if(preset===3)sceneBtns[0].click()}
  function start(d,move=-1){
@@ -650,10 +688,11 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   placing.hidden=false;canvas.classList.add('cross');tags.classList.add('placing');
   const info=$('#placing div');
   info.innerHTML='<strong>'+d.id+'</strong><br>'+(tune(d).scene===4?'Выберите точку в бассейне':tune(d).scene===5?'Нажмите на край карниза':tune(d).kind===2?'Нажмите на стену, газон или дорожку':tune(d).kind<3?'Нажмите на стену или край перекрытия':'Нажмите на газон или дорожку');
+  info.append(document.createElement('br'),productLink(tune(d)));
   return true
  }
  $('#placing button').onclick=dismiss;
- function probe(x,y,commit=false){
+ function probe(x,y,commit=false,drop=false){
   pendingProbe=null;
   if(!draft)return;
   if(aiming&&!commit)return;
@@ -690,9 +729,13 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
     if(ground&&(!draft.p||draft.n?.[1]<.5)&&[2,3,5].includes(tune(draft).kind))preview.angle=Math.round(Math.atan2(p.x,p.z+4)*180/Math.PI);
    }
   }
+  canvas.classList.toggle('blocked',!valid);placing.classList.toggle('blocked',!valid);
   if(!valid){
-   preview=null;
-   if(commit)notify(card.scene===4?'Нажмите на поверхность воды':card.scene===5?'Выберите торец карниза':ground?'Выберите землю или мощение за границей бассейна':card.kind===2?'Нужна стена, газон или дорожка':'Нужна сплошная стена или торец карниза. На стекло поставить нельзя.')
+   // Hold the last valid location across windows, sky and gaps in the mesh.
+   if(!commit)return;
+   if(drop)dismiss();
+   notify(card.scene===4?'Нажмите на поверхность воды':card.scene===5?'Выберите торец карниза':ground?'Выберите землю или мощение за границей бассейна':card.kind===2?'Нужна стена, газон или дорожка':'Нужна сплошная стена или торец карниза. На стекло поставить нельзя.')
+   return
   }
   if(commit&&valid){
    const install=preview,k=moveId<0?items().length:moveId;
@@ -729,7 +772,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
     document.addEventListener('click',stop,{capture:true,once:true});
     setTimeout(()=>document.removeEventListener('click',stop,true),80)
    }
-   probe(e.clientX,e.clientY,true)
+   probe(e.clientX,e.clientY,true,true)
   }
   else if(!isNew)inspect(ref)
  },true);
@@ -738,7 +781,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  canvas.addEventListener('pointerdown',e=>{
   if(!e.isPrimary||e.button!==0){press=null;return}
   press={x:e.clientX,y:e.clientY};
-  pendingProbe=null;if(preview){preview=null;rebuild()}
+  pendingProbe=null;
  },true);
  canvas.addEventListener('pointerup',e=>{
   if(press&&Math.hypot(press.x-e.clientX,press.y-e.clientY)<5){
@@ -757,6 +800,6 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'#redo':'#undo').click()}
  });
  render();
- return {get inspecting(){return !editor.hidden},tick,dismiss}
+ return {get inspecting(){return !editor.hidden},get adjusting(){return !!(drag?.started||pendingProbe||editStart)},tick,dismiss}
 }
 

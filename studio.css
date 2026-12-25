@@ -26,7 +26,6 @@
 #models .model:hover{background:#ffffff15}#models .model span{display:grid;gap:5px;flex:1}
 #models b,#inspector b{font-size:12.5px;overflow-wrap:anywhere;line-height:1.4}
 #models small,#inspector small,#drawer small{font-size:11.5px;color:#b4b7bb}
-#models em{color:#ffcf6d;font-size:21px;font-style:normal}
 #models img,#inspector img{height:55px;width:59px;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 4px #0007)}
 #drawer .baseRow,#inspector .baseRow{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #ffffff20;padding:13px 18px;cursor:pointer;color:#e1e1e1;font-size:12px}
 #inspector .baseRow{padding:12px 0 0}
@@ -57,12 +56,7 @@
 #placing button{padding:6px 10px;background:#ffffff16;font-size:12px}
 #placing strong{color:#ffd070}
 #tags{inset:0;pointer-events:none;overflow:hidden}
-.tag{position:absolute;top:0;left:0;pointer-events:auto;width:22px;height:22px;border:1.5px solid #fff;box-shadow:0 0 0 2px #0005,0 2px 10px #0007;background:#111a;padding:0;cursor:grab;font-size:11px;touch-action:none;will-change:transform}
-.tag.current{background:#ffcd61;color:#151719;border-color:#ffdf97;box-shadow:0 0 0 5px #ffce6330,0 2px 10px #0006}
-.tag:hover{background:#fff;color:#222}
-#tags.placing .tag{pointer-events:none}
-#tags .tag.preview{pointer-events:none;border:2px dashed #ffcc64}
-canvas.cross{cursor:crosshair}
+canvas.cross{cursor:pointer}canvas.blocked{cursor:not-allowed}#placing.blocked{border-color:#ffb173}
 @media(max-width:1050px){#kit,#drawer,#inspector{left:14px}#inspector.right{right:14px}}
 @media(max-height:850px){#kit{top:84px}#drawer,#inspector{top:137px;max-height:calc(100dvh - 159px)}#inspector{padding:13px 16px}#inspector .adjustment{margin:11px 0 13px}#inspector .head{margin:5px 0 9px}}
 @media(max-width:760px){
@@ -86,8 +80,6 @@ canvas.cross{cursor:crosshair}
 #inspector .swatches{gap:6px}
 @media(max-width:380px){#inspector .swatches{gap:4px}#inspector .swatches button{width:18px;height:18px}}
 #markers.on{background:#ffffff20;color:white}
-#tags .tag{font-size:11px;font-weight:700}
-#tags .tag:hover{color:#131413}
 
 #inspector .ops button{padding:9px 7px;white-space:nowrap}
 #inspector #aim{color:#ffcf6d}
@@ -115,18 +107,6 @@ canvas.cross{cursor:crosshair}
 #kit .glass{background:#0f1215da}
 #kit #markers.on{color:#ffda89;background:#ffffff1e}
 #kit button:disabled{opacity:.4}
-#hoverName{position:fixed;z-index:9;pointer-events:none;color:#fff;font-size:13px;font-weight:700;padding:11px 15px;background:#0a0f14f5;border:1px solid #ffffff40;border-radius:13px;box-shadow:0 6px 26px #0007;max-width:91vw}
-#hoverName small{display:block;font-size:11.5px;margin-top:4px;color:#ffd588;font-weight:400}
-#tags .tag{height:27px;width:27px;background:none;color:transparent;border:none;box-shadow:none;outline-offset:2px}
-#tags .tag:before{content:'';position:absolute;width:6px;height:6px;border-radius:100%;box-shadow:0 1px 5px #000b;background:#ffe9b0;border:1px solid #fff;opacity:.75}
-#tags .tag.dim:before{background:#15171b}
-#tags .tag.mine:before{background:#5cd2ff;width:9px;height:9px}
-#tags .tag:is(:hover,:focus-visible,.current,.located,.preview),#tags.numbered .tag{color:white;background:#11161edb;border:1px solid #ffffffba;box-shadow:0 0 0 3px #0002;z-index:1;width:24px;height:24px}
-#tags .tag:is(:hover,:focus-visible,.current,.located,.preview):before,#tags.numbered .tag:before{display:none}
-#tags .tag:is(.located,.current,:hover,:focus-visible){z-index:2;background:#ffce6a;color:#171717;box-shadow:0 0 0 5px #ffce6a44}
-#tags .tag.preview{border:2px dashed #ffcc64}
-#tags.placing .tag:not(.preview){opacity:.23}
-#tags .tag{transition:none}
 #inspector .aux{margin-bottom:15px}
 #inspector .aux button{padding:9px 10px;font-size:12px;background:#ffffff0f;border:1px solid #ffffff1a}
 #inspector .aux #swap{color:#ffda89;flex:1}#inspector .aux #remove{color:#ffb6a2}
@@ -155,8 +135,6 @@ canvas.cross{cursor:crosshair}
  #kit .glass{padding:2px}
  #kit .glass button{padding:7px}
  #inspector,#inspector.right{max-height:43dvh}
- #tags .tag{width:30px;height:30px}
- #tags .tag:before{width:8px;height:8px}
  #inspector .ops{margin:8px 0}
  #inspector .aux{margin-bottom:7px}
 }
@@ -164,9 +142,6 @@ canvas.cross{cursor:crosshair}
 
 
 #inspector #locate{padding:7px;margin-left:auto;color:#ddd}
-#tags.clean .tag:not(.preview):not(.current):not(.located){opacity:0;pointer-events:none}
-#tags .tag.current:not(.preview){pointer-events:auto}
-#tags.placing .tag.current{pointer-events:none}
 #kit #installed.active,#kit #catalog.on{box-shadow:0 0 0 1px #ffffff55}
 #kit #installed.active ~ .glass{opacity:1}
 #kit:has(#installed.active) #catalog{background:#ffca59}
@@ -192,3 +167,22 @@ canvas.cross{cursor:crosshair}
 #drawer #photoLoad{color:#ffcf79;padding:2px 16px 10px}
 #loading .loadBox{font-size:13px}
 #inspector #photoMode:only-child{color:#ccc}
+
+/* Transparent hit targets keep the luminaires themselves visible. */
+#tags .tag{position:absolute;left:0;top:0;width:27px;height:27px;border:0;padding:0;pointer-events:auto;touch-action:none;cursor:grab;color:transparent;background:transparent;transition:none;outline-offset:2px;font-size:11px;font-weight:700}
+#tags .tag:active{cursor:grabbing}
+#tags .tag:is(.located,:focus-visible){outline:2px solid #ffcf72}
+#tags.numbered .tag:not(.preview){color:white;background:#13181ee8;border:1px solid #ffffffb3}
+#tags.numbered .tag:is(:hover,.current){background:#ffcf72;color:#171717}
+#tags.placing .tag,#tags .tag.preview{pointer-events:none;opacity:0}
+#hoverName{position:fixed;z-index:9;pointer-events:auto;color:white;font-size:13px;padding:12px 15px 8px;background:#0e1217f7;border:1px solid #ffffff36;border-radius:13px;box-shadow:0 6px 26px #0007;max-width:min(91vw,280px);overflow-wrap:anywhere}
+#hoverName small{display:block;font-size:12px;margin-top:4px;color:#d3d7db}
+.productLink{display:inline-block;color:#ffcf72;text-decoration:none;font-size:12px;line-height:1.4;padding:6px 0}
+.productLink:hover,.productLink:focus-visible{color:#ffe6b5;text-decoration:underline;text-underline-offset:3px}
+#models .catalogRow{display:flex;align-items:center;border-bottom:1px solid #ffffff1a}
+#models .catalogRow .model{flex:1;min-width:0;border:0}
+#models .productLink{flex:none;font-size:11.5px;padding:12px 6px}
+#models .inventoryRow .productLink{font-size:11px;padding:12px 5px}
+#placing .productLink{padding:4px 0 0}
+@media(pointer:coarse){#tags .tag{width:34px;height:34px}}
+@media(max-width:760px){#models .model{padding-inline:3px}#models .inventoryRow .model img{display:none}#inspector .productLink{max-width:60%}}
