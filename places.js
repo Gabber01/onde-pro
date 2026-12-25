@@ -1,5 +1,6 @@
 'use strict';
 const sites={
+ estate:{name:'Усадьба у пруда',desc:'Солнечные светильники · сеть LoRa',views:[[.264,.514,49.8,0,1.2,2.65],[.22,.63,1.47,.67,1.55,.42],[-2.79,.47,3.48,6.15,.76,1.],[-.79,.34,14.2,9.38,1.13,4.51]]},
  pines:{name:'Вилла в соснах',desc:'Лесной участок · дорожка и бассейн'},
  coast:{name:'Мыс Аврора',desc:'Консольная вилла · морская панорама',views:[[.48,.143,30.8,0,3.25,2.1],[.04,.07,21,-.5,3.74,-.1],[.87,.38,22,2.35,2.44,3],[-.53,.065,18.5,0,2.24,4.55]]},
  gallery:{name:'Каса Луна',desc:'Каменные аркады · сад с кипарисами',views:[[.23,.177,34.6,-.75,4.22,2.6],[-.3,.11,20,-2,3.38,.1],[-.82,.28,20,-3,2.3,5],[0,.08,17,-1.25,2.03,5]]},
@@ -7,9 +8,10 @@ const sites={
 };
 const sceneParam=new URLSearchParams(location.search).get('scene');
 const placeId=Object.hasOwn(sites,sceneParam)?sceneParam:'pines';
+const estateSite=placeId==='estate';
 const siteInfo=sites[placeId],customSite=placeId!=='pines',parkSite=placeId==='park';
 const placeData=locations[placeId];
-const basinLabel=parkSite?'Водоём':'Бассейн';
+const basinLabel=estateSite?'Вода':parkSite?'Водоём':'Бассейн';
 (()=>{
  const brand=document.querySelector('.brand'),choose=document.createElement('button');
  choose.id='place';choose.setAttribute('aria-label','Сменить объект · '+siteInfo.name);choose.title='Выбрать объект';
@@ -18,7 +20,7 @@ const basinLabel=parkSite?'Водоём':'Бассейн';
  const menu=document.createElement('div');menu.id='places';menu.hidden=true;
  menu.innerHTML='<strong>Выбор объекта</strong>';
  for(const [id,item] of Object.entries(sites)){
-  const a=document.createElement('a');a.href='?v=12&scene='+id;
+  const a=document.createElement('a');a.href='?v=13&scene='+id;
   if(id===placeId){a.setAttribute('aria-current','page');a.onclick=e=>{e.preventDefault();toggle(false)}}
   a.innerHTML='<b>'+item.name+'</b><small>'+item.desc+'</small>';menu.append(a)
  }
@@ -38,6 +40,12 @@ const basinLabel=parkSite?'Водоём':'Бассейн';
  window.addEventListener('resize',()=>toggle(false));
  document.title=siteInfo.name+' · OndeLight';
  document.getElementById('view').setAttribute('aria-label',siteInfo.name+'. Вращайте мышью или пальцем, приближайте колесом или двумя пальцами');
+ if(estateSite){
+  const nav=document.querySelectorAll('#views button');
+  nav[1].textContent='Станция';nav[2].textContent='Приборы';nav[3].textContent='Пруд';
+  document.getElementById('orbit').setAttribute('aria-label','Облёт усадьбы');
+  document.getElementById('orbit').title='Облёт усадьбы'
+ }
  if(parkSite){
   const nav=document.querySelectorAll('#views button');
   nav[1].textContent='Павильон';nav[2].textContent='Холмы';nav[3].textContent='Мост';
@@ -53,9 +61,10 @@ async function loadPlaceMesh(){
  const raw=new ArrayBuffer(8+28*n+4*k);
  new Uint32Array(raw,0,2).set([n,k]);
  const points=new Float32Array(raw,8,3*n),attr=new Float32Array(raw,8+12*n,4*n),indices=new Uint32Array(raw,8+28*n,k);
+ const unit=estateSite?.002:.001;
  const p=new Int16Array(data,8,3*n),a=new Uint8Array(data,8+6*n,4*n),d=new Int16Array(data,8+10*n,k);
  for(let i=0;i<n;i++){
-  points[3*i]=p[i]*.001;points[3*i+1]=p[n+i]*.001;points[3*i+2]=p[2*n+i]*.001;
+  points[3*i]=p[i]*unit;points[3*i+1]=p[n+i]*unit;points[3*i+2]=p[2*n+i]*unit;
   attr[4*i]=a[i]/255;attr[4*i+1]=a[n+i]/255;attr[4*i+2]=a[2*n+i];attr[4*i+3]=a[3*n+i]/125
  }
  for(let i=0,cursor=0;i<k;i++)indices[i]=(cursor+=d[i]);

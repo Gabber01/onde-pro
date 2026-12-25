@@ -31,6 +31,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  let si=0,gi=0,picking=false,editing=false,mixing=false,acc=0,reflect=0,force=false;
  let onlySelected=false,animated=false;
  const clocks=new Map();
+ const manualPower=new Set();
  const tracks=new Map();
  let cache=new Map(),lastClock=-1;
  const clock=g=>clocks.get(g.key);
@@ -85,6 +86,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  }
  // This loop uses precomputed group membership and RGB, without DOM or mesh updates.
  function sample(id,out){
+  if(manualPower.has(id))return false;
   const track=tracks.get(id);if(!track){out.fill(0);return true}
   const {g,colors,i,n}=track;
   const rank=g.reverse?n-1-i:i;
@@ -233,13 +235,14 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  // Transient clocks are independent of the saved scene and the editor selection.
  function startGroup(g,reset=false){
   if(!count(g))return;
-  activate();mixing=true;
+  activate();mixing=true;for(const id of g.ids)manualPower.delete(id);build.pulse?.(g.ids);
   if(reset||!clock(g))clocks.set(g.key,{time:0,paused:false});
   else clock(g).paused=false
  }
  function changed(){compile();transport()}
- function stop(){mixing=false;clocks.clear();acc=0;changed()}
+ function stop(){manualPower.clear();mixing=false;clocks.clear();acc=0;changed()}
  function solo(g){
+  manualPower.clear();
   for(const id of clocks.keys())if(id!==g.key)clocks.delete(id);
   startGroup(g);changed()
  }
@@ -261,7 +264,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   if(index<0)return;
   si=index;gi=0;getProject().activeShow=si;runAll()
  }
- $('#fxBlack').onclick=()=>{mixing=true;clocks.clear();changed()};
+ $('#fxBlack').onclick=()=>{manualPower.clear();mixing=true;clocks.clear();changed()};
  $('#fxBase').onclick=stop;
  play.onclick=()=>{
   if(staticMode(group())){toggleGroup(group());return}
@@ -551,6 +554,6 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
    const i=g.ids.indexOf(old.uid);if(i!==-1)g.ids[i]=uid(next)
   }
  }
- return {tour,get open(){return isOpen()},get picking(){return picking},get playing(){return animated},
+ return {tour,override(d){if(mixing)manualPower.add(d.uid)},get open(){return isOpen()},get picking(){return picking},get playing(){return animated},
   invalidate(){if(mixing)force=true},sync,update,inspector,baseColor(d){if(mixing)stop()},replace,pick,tip,done,close,stop}
 }

@@ -101,20 +101,25 @@ function fixtureRenderer(house,pool){
   vec3 n=normalize(cross(dFdx(P),dFdy(P)));
   float edge=1.-abs(dot(n,normalize(view_position-P)));
   vec3 metal=vec3(.064,.073,.087)*(.94+.6*n.y)+vec3(.13)*pow(edge,3.);
-  vec3 result=metal;
-  if(D.w>.5)result=texelFetch(layoutMap,ivec2(1,int(D.w+.5)-1),0).rgb*D.x+vec3(.028);
+  vec3 result=D.y>1.5?vec3(.084,.14,.255)+.13*abs(n.y):metal;
+  if(D.w>.5){
+   vec3 lum=texelFetch(layoutMap,ivec2(1,int(D.w+.5)-1),0).rgb;
+   result=lum*D.x+vec3(.028);
+   if(D.y>2.5)result=lum*.72+vec3(.108);
+   else if(D.y>.5)result=lum*1.78+vec3(.057);
+  }
   gl_FragColor=vec4(result,1.);
  }`);
  const mesh=new pc.Mesh(device),node=new pc.Entity('OndeLight');
  mat.setParameter('layoutMap',map);
  const parts=[],colors=[],faces=[];
  let bindings=[],emitter=0,boost=0;
- function shape(center,x,y,z,radius,height,depth,sides,emission){
+ function shape(center,x,y,z,radius,height,depth,sides,emission,surface=0){
   const start=parts.length/3;
   for(let j=0;j<2;j++)for(let i=0;i<sides;i++){
    const a=(i+.5)*2*Math.PI/sides,k=sides===4?Math.SQRT2:1;
    const point=center.clone().addScaled(x,k*radius*Math.cos(a)).addScaled(z,k*depth*Math.sin(a)).addScaled(y,(j-.5)*height);
-   parts.push(point.x,point.y,point.z);colors.push(boost,0,0,emission?emitter:0);
+   parts.push(point.x,point.y,point.z);colors.push(boost,surface,0,emission?emitter:0);
   }
   for(let i=0;i<sides;i++){
    const a=start+i,b=start+(i+1)%sides;
@@ -155,14 +160,15 @@ function fixtureRenderer(house,pool){
    d.center=[center.x,center.y,center.z];
    if(scene!==undefined){
     const x=vec(1,0,0),y=vec(0,1,0),z=vec(0,0,1);
+    if(card.solar)center.y=d.p[1]+(scene===6?1.135:.57);
     if(scene===4||scene===5)center.set(...d.p);
     if(scene===2)center.y=d.p[1]+.22;
     if(scene===1&&d.mount)center.set(...d.mount);
     d.center=[center.x,center.y,center.z];
     const direction=scene===1?across:axis;
-    rows.set([...d.center,scene,...tint,0,direction.x,direction.y,direction.z,0,...d.n,0],16*homes++);
+    rows.set([...d.center,scene===6?3:scene===7?2:scene,...tint,0,direction.x,direction.y,direction.z,0,...d.n,0],16*homes++);
     const lit=tint.map(v=>v*2.7);
-    if(scene===4){
+    if(card.solar){solarBody(scene===6,center,x,y,z,axis,across,front,shape,lit)}else if(scene===4){
      waterCount++;shape(center,x,y,z,.03,.028,.122,4,lit)
     }else if(scene===5){
      shape(center,x,y,z,.058,.026,.058,12,lit)
@@ -263,6 +269,11 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   const c={id,scene,kind,zone,photo,family:siteInfo.name,rgb:true,span:.15,lens:[],watt:18,power:'Эскиз',volts:siteInfo.name};
   catalog.set(id,c);return c
  });
+ if(estateSite){
+  const solar=solarCards();
+  for(const c of solar)catalog.set(c.id,c);
+  templates.push(...solar);products.unshift(...solar)
+ }
  const key='onde.villa.layout.v2'+(customSite?'.'+placeId:''),limit=32;
  const undo=[],redo=[];
  function initial(index){
@@ -272,7 +283,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   if(t===1)p[2]-=.061;
   if(t===2)p[1]-=.22;
   if(t===3)p[1]-=.60;
-  return {id:templates[t].id,p,n,angle:0,tilt:0,level:100,on:true,color:null,beam:30,home:index}
+  return {id:templates[t].id,p,n,angle:t===7?Math.round(r*180/Math.PI):0,tilt:t===7?78:0,level:100,on:true,color:t===7?'#f469bc':null,beam:30,home:index}
  }
  function defaults(){return originals.map((_,i)=>initial(i))}
  const isHome=d=>Number.isInteger(d.home);
@@ -341,6 +352,9 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  const sections=['akcentnye-svetilniki','lineynye-svetilniki','gruntovye-svetilniki','svetilniki-bollard','podvodnye-svetilniki','akcentnye-svetilniki'];
  const sectionNames=['Акцентные','Линейные','Грунтовые','Болларды','Подводные','Акцентные'];
  function productLink(card,short=false){
+  if(card.solar){
+   const tag=document.createElement('small');tag.textContent=short?'LoRa':'LoRa SOLAR 65 · эскиз корпуса';return tag
+  }
   const a=document.createElement('a');
   a.href=card.url||'https://ondelight.ru/catalog/'+sections[card.scene]+'/';
   a.target='_blank';a.rel='noopener noreferrer';a.className='productLink';
@@ -401,12 +415,12 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  function cardMessage(c){return c.ies?'Угол без IES':'Эскиз без IES'}
  function modeLabel(d){
   const c=tune(d),grid=c.ies?.options[d.beam];
-  if(c.scene!==undefined)return 'Прибор сцены';
+  if(c.solar)return 'LoRa · без IES';if(c.scene!==undefined)return 'Прибор сцены';
   if(!grid)return cardMessage(c);
   return !c.rgb?'IES · W':grid.white?'IES · RGBW':'IES · RGB';
  }
  function make(card){
-  return {id:card.id,angle:0,tilt:card.kind===3?8:card.kind===5?10:0,level:100,color:null,on:true,beam:optics(card).includes(30)?30:optics(card)[0]||(/CROSS|SPOT W/.test(card.family)?7:48)}
+  return {id:card.id,angle:0,tilt:card.solar&&card.kind===3?78:card.kind===3?8:card.kind===5?10:0,level:100,color:null,on:true,beam:optics(card).includes(30)?30:optics(card)[0]||(/CROSS|SPOT W/.test(card.family)?7:48)}
  }
  function typeOf(c){
   if(c.kind===0&&/CROSS/.test(c.family))return 7;
@@ -557,6 +571,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    if(blob.size!==7569116)throw Error('Bad photo bundle');
    const urls=new Map();
    for(const card of products){
+    if(!card.photoRange)continue;
     const [a,b]=card.photoRange;
     if(!urls.has(a))urls.set(a,URL.createObjectURL(blob.slice(a,b,'image/webp')));
     card.photo=urls.get(a);
@@ -715,16 +730,16 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   <div class="head r"><img src="${card.photo}" alt=""><span><b>${card.id}</b><small>${card.scene!==undefined?'Демонстрационная модель':card.power+' · '+card.volts}</small>${productLink(card).outerHTML}</span></div>
   <div class="r fxFixture"><label for="fxOwner">Группа</label><select id="fxOwner" aria-label="Группа прибора"></select><button id="fxJump"></button></div>
   <div class="parameters">
-  ${[3,4,5].includes(card.scene)?'':adjustment('angle','Поворот',-360,360)}
+  ${[3,4,5,6].includes(card.scene)?'':adjustment('angle','Поворот',-360,360)}
   ${card.kind===2?adjustment('tilt','Наклон',isGround?1:-15,85):[3,5].includes(card.kind)?adjustment('tilt','Наклон',0,85):''}
   ${adjustment('level','Яркость',0,100)}
   </div>
-  ${[3,4,5].includes(card.scene)?'':'<div class="angles">'+[-90,0,90,180].map(v=>'<button data-deg="'+v+'" aria-label="Повернуть на '+v+'°">'+v+'°</button>').join('')+'</div>'}
+  ${[3,4,5,6].includes(card.scene)?'':'<div class="angles">'+[-90,0,90,180].map(v=>'<button data-deg="'+v+'" aria-label="Повернуть на '+v+'°">'+v+'°</button>').join('')+'</div>'}
   <div class="r optics">
   ${options.length>1?'<label class="r">Оптика<select id="optic" aria-label="Оптика">'+options.map(v=>'<option value="'+v+'">'+angleName(v)+(card.ies&&!card.ies.options[v]?' · эскиз':card.ies&&card.id.includes('RGBW')&&!card.ies.options[v]?.white?' · только RGB':'')+'</option>').join('')+'</select></label>':'<small>'+(card.optic||'Условная форма луча')+'</small>'}
   <small id="photoMode"></small>${card.ies?'<a href="'+card.ies.url+'" title="Архив производителя">IES ↓</a>':''}</div>
   ${card.rgb?'<div class="r"><button id="autoColor" title="Вернуть цвет текущей сцены">Сцена</button><div class="swatches">'+swatches.map((hex,j)=>'<button aria-label="'+['Янтарный','Тёплый белый','Белый','Голубой','Мятный','Фиолетовый','Розовый'][j]+'" data-hex="'+hex+'" style="background:'+hex+'"></button>').join('')+'<input type="color" id="tone" aria-label="Свой цвет"></div></div>':'<small>Белый свет · фиксированный цвет</small>'}
-  <div class="ops r"><button id="aim" ${[3,4,5].includes(card.scene)?'hidden':''} title="Направить свет в выбранную точку">Навести</button><button id="reposition">Перенести</button><button id="duplicate">Ещё один</button></div><div class="r aux"><button id="swap" ${[4,5].includes(card.scene)?'hidden':''}>Заменить из каталога</button><button id="remove" aria-label="Удалить светильник" title="Удалить">${icon('M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7')} Снять</button></div>
+  <div class="ops r"><button id="aim" ${[3,4,5,6].includes(card.scene)?'hidden':''} title="Направить свет в выбранную точку">Навести</button><button id="reposition">Перенести</button><button id="duplicate">Ещё один</button></div><div class="r aux"><button id="swap" ${[4,5].includes(card.scene)?'hidden':''}>Заменить из каталога</button><button id="remove" aria-label="Удалить светильник" title="Удалить">${icon('M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7')} Снять</button></div>
   `;
   editor.querySelector('img').dataset.photo=card.id;
   editor.hidden=false;editor.scrollTop=0;
@@ -900,6 +915,8 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'#redo':'#undo').click()}
  });
  const effects=createEffects({getProject:()=>project,items,build,tune,area,zoneOf,lampName,isHome,dismiss,hideCard,history,persist,notify,activate,icon,xIcon});
+ const radio=estateSite?createRadio({getList:()=>visualList,enabled:d=>!isHome(d)||project.base,tune,change,activate,effects,build,items}):null;
  render();
- return {effects,get inspecting(){return !editor.hidden||effects.open},get adjusting(){return !!(drag?.started||pendingProbe||editStart)},tick,dismiss}
+ radio?.begin();
+ return {effects,radio,get inspecting(){return !editor.hidden||effects.open},get adjusting(){return !!(drag?.started||pendingProbe||editStart)},tick,dismiss}
 }

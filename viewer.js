@@ -175,6 +175,7 @@ const views=siteInfo.views||[[.305,.146,26.2,0,2.66,1.8],[0,.041,18.1,0,3.37,.1]
 function frame(k){
  const v=views[k].slice();
  v[2]*=Math.max(.91,Math.min(1.47,1.51*innerHeight/innerWidth));
+ if(estateSite&&k===0&&innerHeight>innerWidth)v[2]=Math.min(84,40*innerHeight/innerWidth);
  if(innerHeight>innerWidth && k===0){if(!customSite){v[1]=.21;v[3]=.55;v[4]=2.15}}
  return v
 }
@@ -195,7 +196,7 @@ window.addEventListener('resize',()=>{if(active>=0)buttons[active].click()});
 function setSpin(value){spin=value;$('#orbit').classList.toggle('on',spin);dirty=true}
 function indicate(k){active=k;buttons.forEach((b,i)=>b.classList.toggle('on',i===k))}
 buttons.forEach((b,k)=>b.onclick=()=>{
- focused=false;setSpin(false);indicate(k);
+ focused=estateSite&&k===1;setSpin(false);indicate(k);
  const end=frame(k);end[0]+=Math.round((state[0]-end[0])/(2*Math.PI))*2*Math.PI;
  Object.assign(goal,end);
 });
@@ -212,7 +213,7 @@ function manual(){
  $('.hint').style.opacity=0;dirty=true
 }
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-function zoom(k){manual();goal[2]=clamp(goal[2]*k,7,44)}
+function zoom(k){manual();goal[2]=clamp(goal[2]*k,estateSite?1.55:7,estateSite?92:44)}
 $('#plus').onclick=()=>zoom(.82);$('#minus').onclick=()=>zoom(1.22);
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-150,150)*.0015))},{passive:false});
 canvas.onpointerdown=e=>{manual();canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,[e.clientX,e.clientY])};
@@ -233,8 +234,8 @@ document.onkeydown=e=>{if(e.key==='Escape'&&!panel.hidden)$('#close').click();if
 if(innerWidth<760||matchMedia('(pointer:coarse)').matches)$('.hint').textContent='Коснитесь прибора для настройки · Двумя пальцами меняйте масштаб';
 async function load(){
  const [model,ao,source,forest,atlas,lawn]=await Promise.all([
- customSite?loadPlaceMesh():unpack('villa-v4.bin',39775456),customSite?new Uint8Array(512*512).fill(255):unpack('ground.bin',262144),fetch('house.frag?v=12').then(r=>r.text()),tex(customSite?placeId+'.jpg':'forest4k.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
- const code=(customSite?'#define SITE '+({coast:1,gallery:2,park:3})[placeId]+'\n':'')+source;
+ customSite?loadPlaceMesh():unpack('villa-v4.bin',39775456),customSite?new Uint8Array(512*512).fill(255):unpack('ground.bin',262144),fetch('house.frag?v=13').then(r=>r.text()),tex(customSite&&!estateSite?placeId+'.jpg':'forest4k.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
+ const code=(customSite?'#define SITE '+({coast:1,gallery:2,park:3,estate:4})[placeId]+'\n':'')+source;
  const [n,count]=new Uint32Array(model,0,2);
  const pixels=new pc.Texture(device,{width:512,height:512,format:pc.PIXELFORMAT_R8,mipmaps:true});
  pixels.lock().set(new Uint8Array(ao));pixels.unlock();
@@ -298,8 +299,8 @@ async function load(){
   raised+=(lift-raised)*motion;
   if(Math.abs(lift-raised)>.0001||Math.abs((focused?1:0)-focusWeight)>.001)moving=true;
   const shift=clamp((.88-cs)*1.13,0,1),s=shift*shift*(3-2*shift)*(1-focusWeight);
-  const z=z0*(1-s)+(customSite?0:-4.45)*s,x=x0*(1-s);
-  const r=Math.max(r0,(8+8*s+3*Math.abs(sn))*(1-focusWeight));
+  const z=estateSite?z0:z0*(1-s)+(customSite?0:-4.45)*s,x=estateSite?x0:x0*(1-s);
+  const r=estateSite?r0:Math.max(r0,(8+8*s+3*Math.abs(sn))*(1-focusWeight));
   const h=Math.max(.65,y+r*Math.sin(el)),a=x+r*Math.cos(el)*sn,b=z+r*Math.cos(el)*cs;
   const lookY=y-2*r*raised*Math.tan(cam.camera.fov*Math.PI/360);
   cam.setPosition(a,h,b);cam.lookAt(x,lookY,z);
@@ -317,7 +318,7 @@ async function load(){
    }
    house.setParameter(zone,c)
   });
-  studio.tick(cameraChanged);
+  studio.tick(cameraChanged);studio.radio?.draw(cameraChanged);
   // Water ripples only alter UVs. Reuse the pool reflection until the camera or lighting changes.
   // The water can reuse its previous reflection during a fixture drag.
   // A final frame refreshes it even when the last pointer event didn't change the light.

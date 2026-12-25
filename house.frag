@@ -12,13 +12,18 @@ uniform vec3 path;
 uniform vec3 room;
 uniform vec3 water;
 uniform float twilight;
+float lawn(vec2 v){
+ vec3 p=fract(vec3(v.xyx)*vec3(.1031,.1030,.0973));
+ p+=dot(p,p.yzx+33.33);
+ return fract((p.x+p.y)*p.z);
+}
 float noise(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
 float sq(float x){return x*x;}
 vec2 mirrored(vec2 v){return 1.-abs(fract(v*.5)*2.-1.);}
 vec3 sampleVilla(vec2 uv){return texture2D(atlas,uv/vec2(1536.,1024.)).rgb;}
 vec3 panorama(vec3 d){
  vec2 uv=vec2(.5+atan(d.z,d.x)*.159155,.5-asin(clamp(d.y,-1.,1.))*.31831);
-#ifdef SITE
+#if defined(SITE) && SITE != 4
  uv.y=clamp(.5-d.y/1.28,.003,.997);
  return texture2D(forest,uv).rgb;
 #else
@@ -27,7 +32,12 @@ vec3 panorama(vec3 d){
  float sky=smoothstep(.43,.88,l);
  vec3 cool=mix(vec3(.28,.37,.49),vec3(.40,.57,.88),sky);
  vec3 v=mix(f,vec3(l),.48)*cool*twilight;
- return v+vec3(.013,.021,.034)+sky*vec3(.17,.125,.076)*max(0.,1.-d.y*2.);
+ vec3 horizon=v+vec3(.013,.021,.034)+sky*vec3(.17,.125,.076)*max(0.,1.-d.y*2.);
+#if SITE == 4
+ return mix(horizon,vec3(.024,.056,.056),smoothstep(.015,.32,-d.y));
+#else
+ return horizon;
+#endif
 #endif
 }
 // EXTRA_LIGHTS
@@ -82,7 +92,11 @@ vec3 siteLight(vec3 point,int materialId,float minSourceY){
    l=(3.66*exp(-max(0.,r2-h*h)/sq(width)-.335*abs(h))+.5*exp(-2.*r2))*(materialId==9?1.18:.82);
   }else if(type==3){
    if(d.y>.7)continue;
+   #if SITE == 4
+   l=4.7*exp(-1.14*length(d.xz))*(1.-smoothstep(-.04,.4,d.y));
+#else
    l=2.95*exp(-1.38*length(d.xz))*(1.-smoothstep(-.17,.3,d.y));
+#endif
   }else if(type==4){
    l=.37*exp(-1.24*length(d.xz)-abs(d.y)*3.);
   }else{
@@ -102,6 +116,9 @@ void main(){
  if(m==13||m>=24)discard;
  if(m>=8 && m<=11 && dist<2.35+noise(gl_FragCoord.xy)*.7) discard;
 #ifdef SITE
+#if SITE == 4
+ if(m>=8&&m<=11&&(abs(P.x)>18.7||abs(P.z)>16.1)&&dot(normalize(view_position.xz),normalize(P.xz))>.44&&length(view_position.xz)>15.)discard;
+#endif
  if(m>=8&&m<=11&&length(P.xz)>12. && dot(normalize(view_position.xz),normalize(P.xz))>.74 && dist<19.)discard;
 #else
  if(length(P.xz)>15. && dot(normalize(view_position.xz),normalize(P.xz))>.49 && P.y>.1)discard;
@@ -142,6 +159,10 @@ void main(){
  if(m>=8&&m<=11)diffuse=.73+.6*key;
  vec3 ambient=moon*diffuse+vec3(.028,.029,.037);
 #ifdef SITE
+#if SITE == 4
+ if(m==9 && D.x>.95 && dot(normalize(view_position.xz),normalize(P.xz))>.35&&length(view_position.xz)>15.)discard;
+ if(m==9 && length(P.xz)>17.)base*=vec3(.54,.71,.82)*(.65+.33*noise(floor(P.xz*13.)));
+#endif
  if(m==4)base=vec3(.30,.30,.31)*(.88+.24*grain);
  ambient=vec3(.29,.334,.438)*(.64+.24*n.y+.34*key)+vec3(.074,.065,.062);
  if(m==6||m==7)occ=.38+.62*D.w;
@@ -190,6 +211,23 @@ void main(){
  }
  if(!deck || y<7.7)light+=siteLight(P,m,floorY)+addedLight(P,n,floorY);
 #endif
+#if SITE == 4
+ if(m==4){base=vec3(.185,.212,.265)*(.66+.27*grain+.17*noise(floor(P.xz*vec2(4.,2.))));light=vec3(0.);}
+ if(m==6){base*=vec3(.91,.92,.93);ambient*=.86;}
+ if(m==15||m==14||m==2||m==3){
+  light+=room*(.74*exp(-.27*sq(z+.51)-.046*sq(P.x+4.6))+.68*exp(-.29*sq(z-11.6)-.12*sq(P.x-11.86))+.62*exp(-.6*sq(z-.45)-.75*sq(P.x-.67)));
+ }
+ if(m==22){base=y>1.56&&P.x>0.&&P.x<1.?vec3(.42,.85,1.):vec3(1.,.68,.26);ambient=vec3(1.);}
+ if(m==6){base=mix(base,vec3(.342,.485,.24)*(.74+.46*lawn(floor(P.xz*vec2(165.,88.)))+.12*lawn(floor(P.xz*21.))),1.-smoothstep(3.,15.,dist));base*=vec3(1.16,1.,.88);}
+ if(m==15)light+=room*.3;
+ if(m==15||m==2||m==3||m==6){
+  light+=room*(.69*exp(-.49*sq(z+.7)-.075*sq(P.x+10.15))+.35*exp(-.52*sq(z-2.8)-.043*sq(P.x+5.4)));
+ }
+#endif
+#if SITE == 4
+ if(m>=8 && m<=11)light=light/(1.+.34*light);
+ if(m==6&&length(P.xz)>22.)ambient*=1.-.68*smoothstep(22.,31.,length(P.xz));
+#endif
  vec3 col=base*(ambient+light)*occ;
  if(m>=16 && m<=20)col=glazing(m,n,v)+light*.139;
  if(m==1||m==12||m==23)col+=panorama(reflect(-v,n))*.21*(.35+.65*abs(n.y));
@@ -199,7 +237,11 @@ void main(){
   col=panorama(reflect(-v,n))*vec3(.48,.81,.99)*(.94-.35*f)+vec3(.032,.097,.124)*f+room*(.065+.071*D.w)*f+light*.44;
  }
  if(m==1||m==12)col+=panorama(reflect(-v,n))*.09;
+#if SITE == 4
+ col=mix(col,vec3(.065,.117,.17),smoothstep(35.,86.,dist)*.53);
+#else
  col=mix(col,vec3(.41,.39,.51),smoothstep(25.,60.,dist)*.37);
+#endif
  if(y<-.7)col=mix(col,panorama(-v),smoothstep(.7,2.35,-y));
 #else
  col=mix(col,vec3(.073,.104,.158)*twilight,smoothstep(23.,54.,dist)*.67);
