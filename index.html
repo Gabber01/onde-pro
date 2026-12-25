@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OndeLight · Конструктор освещения виллы</title>
+<link rel="icon" href="logo.svg">
+<style>
+@font-face{font-family:Manrope;src:url(Manrope-Regular.woff2)}@font-face{font-family:Manrope;font-weight:700;src:url(Manrope-Bold.woff2)}
+*{box-sizing:border-box}body{color:#fff;background:#101214;margin:0;font:14px Manrope,Arial,sans-serif;overflow:hidden;user-select:none}
+button{cursor:pointer;background:none;border:0;color:inherit;font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:12px 17px;border-radius:30px;transition:background .2s}
+button:hover{background:#ffffff1c}button:focus-visible{outline:2px solid #ffd376}button.on{background:#f8f6f1;color:#191817;font-weight:700}
+svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+canvas,.shade,#loading{position:fixed;inset:0;width:100%;height:100%;touch-action:none}canvas{cursor:grab}canvas:active{cursor:grabbing}
+.shade{background:linear-gradient(#060b136e,transparent 19%,transparent 72%,#05070bb3),radial-gradient(ellipse at center,transparent 58%,#050b172f);pointer-events:none}
+header,footer,.rail,.glass,.control,.brand,nav{display:flex;align-items:center}
+header,footer{position:fixed;left:32px;right:32px;justify-content:space-between}header{top:24px}
+.brand{gap:20px;font-weight:700;letter-spacing:-.3px;font-size:16px}.brand img{width:95px;height:58px}.brand span{border-left:1px solid #ffffff55;padding:5px 0 5px 20px}
+.glass,aside{background:#101215cf;backdrop-filter:blur(22px);border:1px solid #ffffff2d;box-shadow:0 6px 26px #05060b29;border-radius:36px;padding:5px}
+nav{position:absolute;left:50%;transform:translateX(-50%)}.control button,.rail button{padding:12px}.rail{position:fixed;right:32px;top:46%;flex-direction:column;gap:3px}
+footer{bottom:28px;flex-direction:column;gap:14px}.hint{font-size:13px;text-shadow:0 1px 4px black;color:#ffffffdb;transition:opacity .45s}
+#scenes{padding:7px;gap:3px}#scenes button{padding:14px 21px}i{width:14px;height:14px;border-radius:100%;background:linear-gradient(135deg,#ffefc6,#fb9813);box-shadow:0 0 11px #ffc17155}
+i.moon{background:linear-gradient(135deg,#b6fbff,#6694ff);box-shadow:none}i.party{background:linear-gradient(135deg,#ff8f4a,#ff5aa2,#698aff);box-shadow:none}
+.sep{height:24px;width:1px;background:#ffffff37;margin:0 7px}
+#adjust{color:#ffcd5c}#adjust.on{color:#171410;background:#ffcc5e}
+aside{position:fixed;bottom:108px;right:30px;width:315px;border-radius:22px;padding:20px 22px 18px;background:#121518ed}
+aside div{display:flex;align-items:center;justify-content:space-between}h2{margin:0;font-size:18px}#close{padding:6px}
+.zone{margin:19px 0 7px;gap:10px}.zone button{padding:0;width:26px;height:26px;border-radius:50%;background:#ffffff12}.zone svg{width:15px;height:15px}.zone label{flex:auto}
+input[type=color]{width:23px;height:23px;appearance:none;border:none;background:transparent;padding:0;cursor:pointer}input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-webkit-color-swatch{border:1px solid #ffffff55;border-radius:50%}
+input[type=range]{width:100%;accent-color:#ffc256;cursor:pointer;height:5px;margin:0;display:block}output{color:#dedddd;font-size:12px;width:37px;text-align:right}
+#restore{margin-top:14px;font-size:12px;color:#ffd77b;padding:8px 0 1px}#restore:hover{background:none;color:white}
+#loading{background:#0e1114;display:grid;place-content:center;gap:25px;text-align:center;transition:opacity .5s}
+#loading img{width:143px;margin:auto}#loading progress{height:3px;width:230px;accent-color:#ffc256}
+[hidden]{display:none!important}
+@media(max-width:1060px){.brand span{display:none}header,footer{left:16px;right:16px}.rail{right:16px}aside{right:16px}}
+@media(max-width:760px){
+header{top:8px}.brand img{width:79px}nav{top:62px;white-space:nowrap}nav button{padding:10px 13px;font-size:12px}
+.control button,.rail button{padding:9px}footer{bottom:14px;left:4px;right:4px}.hint{font-size:11px}
+#scenes{padding:4px;gap:0}#scenes button{font-size:12px;gap:6px;padding:12px 11px}#scenes i{width:10px;height:10px}
+#adjust span,#off span,.sep{display:none}aside{bottom:78px;width:min(310px,94vw);max-height:calc(100dvh - 150px);overflow:auto}.zone{margin-top:11px}
+.rail{right:9px}.glass{backdrop-filter:blur(9px)}}
+@media(max-width:420px){#scenes button{padding:11px 8px}#scenes i{display:none}nav button{padding:10px 11px}}
+@media(max-height:540px){nav{top:0}.hint,.rail{display:none}header{top:7px}footer{bottom:8px}aside{bottom:72px;max-height:calc(100dvh - 140px);overflow:auto}}
+@media(max-width:760px) and (min-height:541px){
+ aside{right:3vw;width:94vw;padding:11px 16px 12px}
+ section{display:grid;grid-template-columns:1fr 1fr;column-gap:20px}
+ article{min-width:0}
+ .zone{font-size:11px;gap:3px;margin:13px 0 8px}
+ .zone label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .zone output{width:31px;font-size:10px}
+ .zone button{width:21px;height:21px}
+ h2{font-size:15px}
+ .rail{top:22%}
+ input[type=color]{width:19px;height:19px}
+ #restore{padding:3px 0 1px}
+}
+@media(max-height:540px) and (max-width:700px){nav{top:44px}.brand img{height:38px}.control button{padding:6px}}
+</style><link rel="stylesheet" href="studio.css"></head>
+<body>
+<canvas id="view" aria-label="Вилла в соснах. Вращайте мышью или пальцем, приближайте колесом или двумя пальцами"></canvas>
+<div class="shade"></div>
+<header><div class="brand"><img src="logo.svg" alt="OndeLight"><span>Вилла в соснах</span></div>
+<nav class="glass" id="views"><button class="on">Общий вид</button><button>Фасад</button><button>Сад</button><button>У бассейна</button></nav>
+<div class="glass control">
+<button id="orbit" title="Облёт виллы" aria-label="Облёт виллы"><svg viewBox="0 0 24 24"><path d="M19 8c2 1 3 2.6 3 4 0 3-4.5 5-10 5S2 15 2 12s4.5-5 10-5h3m-3-3 3 3-3 3M12 14v6"/></svg></button>
+<button id="snap" title="Снимок без меню" aria-label="Снимок без меню"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+<button id="full" title="Во весь экран" aria-label="Во весь экран"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></svg></button></div></header>
+<div class="rail glass"><button id="plus" aria-label="Приблизить"><svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg></button><button id="minus" aria-label="Отдалить"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg></button></div>
+<footer><div class="hint">Потяните, чтобы повернуть дом · Колесо меняет масштаб</div>
+<div id="scenes" class="glass"><button class="on"><i></i>Вечер</button><button><i class="moon"></i>Луна</button><button><i class="party"></i>Праздник</button><button id="off" aria-label="Без света"><svg viewBox="0 0 24 24"><path d="M12 3v9M7 6a9 9 0 1 0 10 0"/></svg><span>Без света</span></button><div class="sep"></div>
+<button id="adjust" aria-label="Настроить свет"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg><span>Настроить свет</span></button></div></footer>
+<aside hidden><div><h2>Зоны освещения</h2><button id="close" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div><section></section><button id="restore">Вернуть настройки сцены</button></aside>
+<div id="loading"><img src="logo.svg" alt="OndeLight"><span>Загружаем виллу</span><progress></progress></div>
+<script src="pc.js"></script><script src="studio.js"></script><script src="viewer.js"></script>
+</body></html>

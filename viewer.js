@@ -1,0 +1,235 @@
+async function unpack(path,size){
+ if(!window.DecompressionStream)throw Error('Для 3D-просмотра обновите браузер');
+ const r=await fetch(path);
+ if(!r.ok)throw Error('Не удалось загрузить '+path);
+ const data=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ if(data.byteLength!==size)throw Error('Повторите загрузку страницы');
+ return data;
+}
+'use strict';
+const $=q=>document.querySelector(q), canvas=$('#view'),panel=$('aside');
+const zones=['wall','line','trees','path','water','room'],labels=['Фасад','Карнизы','Деревья','Дорожка','Бассейн','Интерьер'];
+const scenes=[
+ [['ffae59',86],['ffcb85',68],['ffce7c',73],['ffbd68',76],['73e2ff',72],['ffb364',79]],
+ [['a8cbff',65],['7fa9ff',72],['67d7cb',83],['a1d5ff',58],['478aff',94],['ffc784',45]],
+ [['ff5b89',95],['9966ff',92],['5edaff',91],['ff995a',88],['905bff',94],['ffad6b',73]],
+ Array.from({length:6},()=>['ffb766',0])];
+const saved=structuredClone(scenes);
+let preset=0,dirty=true;
+const current=zones.map(()=>new Float32Array(3));
+const sceneBtns=[...$('#scenes').querySelectorAll('button')].slice(0,4);
+zones.forEach((id,k)=>{
+ const section=$('section'),b=document.createElement('article');
+ b.innerHTML='<div class="zone"><button title="Включить или выключить" aria-label="Питание · '+labels[k]+'">'+$('#off svg').outerHTML+'</button><label for="'+id+'">'+labels[k]+'</label><output></output><input type=color aria-label="Цвет · '+labels[k]+'"></div><input type=range min=0 max=100 id="'+id+'">';
+ const [c,a]=b.querySelectorAll('input'),toggle=b.querySelector('button');
+ let prev=75;
+ a.oninput=()=>{saved[preset][k][1]=+a.value;sync()};
+ c.oninput=()=>{saved[preset][k][0]=c.value.slice(1);sync()};
+ toggle.onclick=()=>{const s=saved[preset][k];if(s[1]){prev=s[1];s[1]=0}else{s[1]=prev}sync()};
+ section.append(b);
+});
+function sync(){
+ dirty=true;
+ document.querySelectorAll('article').forEach((b,k)=>{
+  const [hex,value]=saved[preset][k];
+  b.querySelector('input').value='#'+hex;
+  b.querySelector('input[type=range]').value=value;
+  b.querySelector('output').textContent=value+'%';
+  b.querySelector('button').style.color=value?'#ffcc68':'#999';
+ });
+ sceneBtns.forEach((b,k)=>b.classList.toggle('on',k===preset));
+}
+sceneBtns.forEach((b,k)=>b.onclick=()=>{
+ if(k===3)saved[3]=structuredClone(scenes[3]);
+ preset=k;sync()
+});
+$('#restore').onclick=()=>{saved[preset]=structuredClone(scenes[preset]);sync()};
+$('#adjust').onclick=()=>{if(panel.hidden)studio?.dismiss();$('#adjust').classList.toggle('on',panel.hidden);panel.hidden=!panel.hidden};
+$('#close').onclick=()=>$('#adjust').click();sync();
+const app=new pc.Application(canvas,{graphicsDeviceOptions:{antialias:true,alpha:false,preserveDrawingBuffer:true}});
+const device=app.graphicsDevice;
+app.autoRender=false;
+const vertexGLSL=`
+attribute vec3 vertex_position;
+attribute vec4 vertex_texCoord0;
+uniform mat4 matrix_viewProjection;
+varying vec3 P;
+varying vec4 D;
+void main(){
+ P=vertex_position; D=vertex_texCoord0;
+ gl_Position=matrix_viewProjection*vec4(P,1.);
+}`;
+function material(name,fragmentGLSL){
+ const m=new pc.ShaderMaterial({uniqueName:name,attributes:{vertex_position:pc.SEMANTIC_POSITION,vertex_texCoord0:pc.SEMANTIC_TEXCOORD0},vertexGLSL,fragmentGLSL});
+ m.cull=pc.CULLFACE_NONE;return m
+}
+function add(name,p,uv,i,mat,layer=0){
+ const mesh=new pc.Mesh(device);mesh.setPositions(p);mesh.setUvs(0,uv,4);mesh.setIndices(i);mesh.update();
+ const e=new pc.Entity(name);const item=new pc.MeshInstance(mesh,mat,e);
+ e.addComponent('render',{meshInstances:[item],layers:[layer]});app.root.addChild(e);
+}
+async function tex(url,max){
+ const img=new Image();img.src=url;await img.decode();
+ let source=img;
+ if(img.width>max){
+  const small=document.createElement('canvas');small.width=max;small.height=Math.round(img.height*max/img.width);
+  small.getContext('2d').drawImage(img,0,0,small.width,small.height);source=small;
+ }
+ const t=new pc.Texture(device,{format:pc.PIXELFORMAT_RGBA8,flipY:false,mipmaps:true,anisotropy:4});
+ t.setSource(source);return t;
+}
+const waterLayer=new pc.Layer({name:'Pool'});
+app.scene.layers.pushOpaque(waterLayer);
+let studio;
+const cam=new pc.Entity('Villa'),mirror=new pc.Entity('Reflection');
+const rt=new pc.Texture(device,{width:896,height:512,format:pc.PIXELFORMAT_RGBA8,mipmaps:false,minFilter:pc.FILTER_LINEAR,magFilter:pc.FILTER_LINEAR});
+const target=new pc.RenderTarget({colorBuffer:rt,depth:true});
+cam.addComponent('camera',{layers:[0,waterLayer.id],priority:1,clearColor:new pc.Color(.12,.19,.28),nearClip:.05,farClip:195});
+mirror.addComponent('camera',{layers:[0],priority:0,renderTarget:target,aspectRatioMode:pc.ASPECT_MANUAL,nearClip:.05,farClip:195});
+app.root.addChild(cam);app.root.addChild(mirror);
+app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
+app.setCanvasResolution(pc.RESOLUTION_AUTO);
+function resize(){ 
+ device.maxPixelRatio=Math.min(1.8,devicePixelRatio,2200/innerWidth);
+ app.resizeCanvas(innerWidth,innerHeight);
+ mirror.camera.aspectRatio=innerWidth/innerHeight;
+ cam.camera.fov=mirror.camera.fov=innerWidth<innerHeight?57:43;
+ dirty=true
+}
+window.addEventListener('resize',resize);resize();
+const waterShader=`
+varying vec3 P;
+uniform sampler2D reflection;
+uniform vec2 pixels;
+uniform float seconds;
+uniform vec3 water;
+uniform vec3 view_position;
+void main(){
+ vec2 uv=gl_FragCoord.xy/pixels;
+ float a=sin(34.*P.z+3.8*P.x+seconds*1.2)+sin(53.*P.z-7.*P.x+seconds)+.6*sin(86.*P.z+P.x*8.-seconds*2.);
+ float b=sin(23.*P.x+13.*P.z-seconds*.81)+cos(37.*P.x-17.*P.z+seconds*1.5);
+ vec2 q=vec2(uv.x,1.-uv.y)+vec2(b*.0015,a*.004);
+ vec3 reflected=texture2D(reflection,clamp(q,.003,.997)).rgb;
+ float facing=normalize(view_position-P).y;
+ float z=P.z-4.4;
+ float distanceToLight=length(vec2(8.99-P.x,z-2.45*clamp(floor(z/2.45+.5),0.,3.)));
+ float edge=min(min(8.9-P.x,P.x-2.96),min(P.z-3.4,12.8-P.z));
+ vec3 glow=water*(.093+.37*exp(-distanceToLight*1.94)+.067*exp(-edge*4.))*(1.+.08*a+.025*b);
+ vec3 c=mix(reflected*.94,glow+vec3(.013,.039,.045),.18+.66*facing)+glow*.55;
+ gl_FragColor=vec4(c,1.);
+}`;
+const views=[[.305,.146,26.2,0,2.66,1.8],[0,.041,18.1,0,3.37,.1],[-.405,.52,19.5,-1.8,1.18,4.23],[.095,.036,15.7,4.2,1.88,1.57]];
+function frame(k){
+ const v=views[k].slice();
+ v[2]*=Math.max(.91,Math.min(1.47,1.51*innerHeight/innerWidth));
+ if(innerHeight>innerWidth && k===0){v[1]=.21;v[3]=.55;v[4]=2.15}
+ return v
+}
+const state=frame(0),goal=frame(0);
+state[0]+=.34;state[2]+=2;state[1]+=.08;
+let spin=false,active=0;
+const buttons=[...document.querySelectorAll('#views button')];
+window.addEventListener('resize',()=>{if(active>=0)buttons[active].click()});
+function setSpin(value){spin=value;$('#orbit').classList.toggle('on',spin);dirty=true}
+function indicate(k){active=k;buttons.forEach((b,i)=>b.classList.toggle('on',i===k))}
+buttons.forEach((b,k)=>b.onclick=()=>{
+ setSpin(false);indicate(k);
+ const end=frame(k);end[0]+=Math.round((state[0]-end[0])/(2*Math.PI))*2*Math.PI;
+ Object.assign(goal,end);
+});
+$('#orbit').onclick=()=>{if(!spin){buttons[0].click();indicate(-1)}setSpin(!spin)};
+if(!document.fullscreenEnabled)$('#full').hidden=true;
+$('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+$('#snap').onclick=()=>{
+ const a=document.createElement('a');a.href=canvas.toDataURL('image/png');a.download='OndeLight-Villa.png';a.click()
+};
+const touches=new Map();
+function manual(){
+ if(spin)setSpin(false);
+ if(active>=0){indicate(-1);Object.assign(goal,state)}
+ $('.hint').style.opacity=0;dirty=true
+}
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+function zoom(k){manual();goal[2]=clamp(goal[2]*k,7,44)}
+$('#plus').onclick=()=>zoom(.82);$('#minus').onclick=()=>zoom(1.22);
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-150,150)*.0015))},{passive:false});
+canvas.onpointerdown=e=>{manual();canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,[e.clientX,e.clientY])};
+const span=()=>{const [a,b]=touches.values();return Math.hypot(a[0]-b[0],a[1]-b[1])};
+canvas.onpointermove=e=>{
+ const old=touches.get(e.pointerId);if(!old)return;
+ const before=touches.size===2?span():0;
+ touches.set(e.pointerId,[e.clientX,e.clientY]);
+ if(before){zoom(before/Math.max(1,span()));return}
+ goal[0]-=(e.clientX-old[0])*.0053;goal[1]=clamp(goal[1]+(e.clientY-old[1])*.004,-.065,1.38);
+ dirty=true;
+};
+canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=e=>touches.delete(e.pointerId);
+document.onkeydown=e=>{if(e.key==='Escape'&&!panel.hidden)$('#close').click();if(e.key==='Home')buttons[0].click()};
+if(innerWidth<760||matchMedia('(pointer:coarse)').matches)$('.hint').textContent='Вращайте пальцем · Масштаб меняйте двумя пальцами';
+async function load(){
+ const [model,ao,code,forest,atlas,lawn]=await Promise.all([
+ unpack('villa.bin',39775456),unpack('ground.bin',262144),fetch('house.frag').then(r=>r.text()),tex('forest.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
+ const [n,count]=new Uint32Array(model,0,2);
+ const pixels=new pc.Texture(device,{width:512,height:512,format:pc.PIXELFORMAT_R8,mipmaps:true});
+ pixels.lock().set(new Uint8Array(ao));pixels.unlock();
+ const [extra,products]=await Promise.all([fetch('beam.glsl').then(r=>r.text()),fetch('catalog.json').then(r=>r.json())]);
+ const [ies,raw]=await Promise.all([fetch('ies.json').then(r=>r.json()),unpack('ies.bin',6824344)]);
+ if(raw.byteLength!==ies.width*ies.height*8)throw Error('Неполная таблица IES');
+ const iesMap=new pc.Texture(device,{width:ies.width,height:ies.height,format:pc.PIXELFORMAT_RGBA16F,
+  mipmaps:false,minFilter:pc.FILTER_LINEAR,magFilter:pc.FILTER_LINEAR,addressU:pc.ADDRESS_CLAMP_TO_EDGE,addressV:pc.ADDRESS_CLAMP_TO_EDGE});
+ iesMap.lock().set(new Uint16Array(raw));iesMap.unlock();
+ for(const card of products)card.ies=ies.models[card.id];
+ const house=material('villa',code.replace('// EXTRA_LIGHTS',extra));
+ house.setParameter('iesMap',iesMap);
+ house.setParameter('iesPixel',new Float32Array([1/ies.width,1/ies.height]));
+ for(const [key,val] of Object.entries({atlas,forest,lawn,ground:pixels}))house.setParameter(key,val);
+ house.setParameter('twilight',1.);
+ const vertices=new Float32Array(model,8,n*3), props=new Float32Array(model,8+n*12,n*4), indices=new Uint32Array(model,8+n*28,count);
+ // Separate the original fixture housings from the metalwork of the house.
+ for(let j=0;j<n;j++)if(props[j*4+2]===12&&j>=12248)props[j*4+2]=30;
+ add('Blender scene',vertices,props,indices,house);
+ studio=createStudio(house,products,vertices,props,indices);
+ const sky=material('pine-sky',code.slice(0,code.indexOf('vec3 glazing'))+`
+ void main(){vec3 d=normalize(P-view_position);vec3 c=panorama(d);
+ gl_FragColor=vec4(c,1.);}`);
+ sky.setParameter('forest',forest);sky.setParameter('twilight',1.0);
+ add('Sky',[-85,-85,-85,85,-85,-85,85,85,-85,-85,85,-85,-85,-85,85,85,-85,85,85,85,85,-85,85,85],new Float32Array(32),[0,1,2,0,2,3,4,5,6,4,6,7,0,1,5,0,5,4,2,3,7,2,7,6,0,3,7,0,7,4,1,2,6,1,6,5],sky);
+ const pool=material('pool',waterShader);pool.setParameter('reflection',rt);
+ add('Pool',[2.96,.092,12.8,8.9,.092,12.8,8.9,.092,3.4,2.96,.092,3.4],new Float32Array(16),[0,1,2,0,2,3],pool,waterLayer.id);
+ let elapsed=0;
+ app.on('update',dt=>{
+  elapsed+=dt;
+  if(spin){goal[0]+=dt*.151;dirty=true}
+  const motion=1-Math.exp(-dt*(touches.size?27:active>=0?2.3:12));
+  let moving=false;
+  for(let i=0;i<6;i++){
+   state[i]+=(goal[i]-state[i])*motion;
+   if(Math.abs(state[i]-goal[i])>.0002)moving=true;
+  }
+  const [az,el,r0,x0,y,z0]=state,cs=Math.cos(az),sn=Math.sin(az);
+  const shift=clamp((.88-cs)*1.13,0,1),s=shift*shift*(3-2*shift);
+  const z=z0*(1-s)-4.45*s,x=x0*(1-s);
+  const r=Math.max(r0,8+8*s+3*Math.abs(sn));
+  const h=Math.max(.65,y+r*Math.sin(el)),a=x+r*Math.cos(el)*sn,b=z+r*Math.cos(el)*cs;
+  cam.setPosition(a,h,b);cam.lookAt(x,y,z);
+  mirror.setPosition(a,.184-h,b);mirror.lookAt(x,.184-y,z);
+  const blend=1-Math.exp(-dt*8);
+  zones.forEach((zone,i)=>{
+   const [hex,intensity]=saved[preset][i],c=current[i];
+   for(let j=0;j<3;j++){
+    const want=parseInt(hex.slice(j*2,j*2+2),16)*intensity/25500;
+    c[j]+=(want-c[j])*blend;
+    if(Math.abs(c[j]-want)>.001)moving=true
+   }
+   house.setParameter(zone,i<4&&!studio.base?studio.dark:c)
+  });
+  studio.tick();
+  pool.setParameter('water',current[4]);pool.setParameter('pixels',[device.width,device.height]);pool.setParameter('seconds',elapsed);
+  const visible=cam.camera.worldToScreen(new pc.Vec3(5.9,.1,8));
+  if(dirty||moving||visible.z>0&&visible.x>-180&&visible.y<innerHeight+200&&visible.x<innerWidth+180 && Math.floor(elapsed*30)!==Math.floor((elapsed-dt)*30))app.renderNextFrame=true;
+  dirty=moving;
+ });
+ app.once('postrender',()=>{$('#loading').style.opacity=0;$('#loading').style.pointerEvents='none';$('#loading').ontransitionend=()=>$('#loading').hidden=true});
+ app.start()
+}
+load().catch(e=>{$('#loading span').textContent=e.message;console.error(e)});
