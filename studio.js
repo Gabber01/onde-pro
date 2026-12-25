@@ -313,7 +313,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  }catch{}
  const icon=path=>'<svg viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
  const xIcon=icon('M6 6l12 12M6 18 18 6');
- const baseControl='<label class="baseRow">Показать исходные приборы<input type="checkbox" class="base" role="switch"></label>';
+ const baseControl=ownSite?'':'<label class="baseRow">Показать исходные приборы<input type="checkbox" class="base" role="switch"></label>';
  canvas.insertAdjacentHTML('afterend','<div id="tags"></div>');
  document.body.insertAdjacentHTML('beforeend',`
  <div id="kit">
@@ -834,6 +834,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
     valid=card.scene===4?m===13:card.scene===5?[0,2,5,23].includes(m)&&p.y>2.4:
      ground?n.y>(parkSite?.66:.90)&&[3,6,7,14,15].includes(m):Math.abs(n.y)<.23&&[0,2,23].includes(m)&&p.y>.2;
    }
+   if(ownSite)valid=ground?n.y>.7:Math.abs(n.y)<.32;
    if(valid){
     const loc=[p.x,p.y,p.z],normal=[n.x,n.y,n.z];
     preview={...draft,p:loc,n:customSite&&ground?[0,1,0]:normal};
@@ -854,7 +855,10 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   if(commit&&valid){
    const install=preview,k=moveId<0?items().length:moveId;
    preview=draft=null;moveId=-1;
-   change(()=>{items()[k]=install});inspect(k);
+   change(()=>{
+    if(ownSite&&k===items().length)effects.includeNew(install);
+    items()[k]=install
+   });inspect(k);
    if(saved[preset][zoneOf(install,card)][1]===0)notify('Эта зона выключена в настройках света')
   }else rebuild()
  }

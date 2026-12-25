@@ -1,0 +1,35 @@
+#modelDialog{background:#151c24;color:#f5f6f9;padding:22px;border:1px solid #ffffff42;width:min(460px,94vw);max-height:93dvh;margin:auto;overflow:auto;text-align:left;box-shadow:0 24px 68px #0009}
+#modelDialog::backdrop{background:#02060bbb}
+#modelDialog [hidden]{display:none!important}
+.modelHead,.modelActions,.modelFields,.modelRow{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.modelHead{margin-bottom:18px}
+.modelHead h2{font-size:20px;margin:0}
+#modelDialog button,#modelAdd,.modelRow button{border:1px solid #ffffff38;background:#ffffff0d;padding:10px 14px;justify-content:center}
+#modelDialog button:hover,.modelRow button:hover{background:#ffffff22}
+#modelDialog .modelHead button,.modelRow button{padding:3px 10px;font-size:21px}
+#modelDialog #modelBrowse{border:1px dashed #ffce75;width:100%;padding:24px 10px;flex-direction:column;gap:7px;color:#ffd177}
+#modelBrowse svg{width:28px;height:28px}
+#modelDialog p,#modelDialog span{font-size:14px;line-height:1.5;margin:12px 0;color:#e4ebf1}
+#modelDialog span{margin:0}
+#modelDialog small,#modelDialog label{display:block;color:#bdc7d1;font-size:13px;line-height:1.55}
+#modelDialog #modelName{display:block;overflow-wrap:anywhere;font-size:15px}
+#modelDialog #modelPreview{position:static;width:100%;height:auto;cursor:auto;display:block;margin:12px 0}
+.modelFields{align-items:flex-end}
+.modelFields label:first-child{flex:1}
+.modelFields input,.modelFields select{width:100%;background:#0c121a;color:#fff;font:inherit;font-size:16px;padding:8px;border:1px solid #ffffff3d;margin-top:6px}
+.modelFields select{min-width:76px}
+.modelActions{margin-top:18px}
+#modelDialog #modelGo,#modelAdd{background:#ffcc64;color:#1a1710}
+#modelDialog #modelGo:disabled{opacity:.5}
+#modelAdd{width:100%;margin:7px 0 10px}
+#modelAdd:hover,#modelDialog #modelGo:hover{background:#ffdc8e}
+#modelAlert{color:#ffb497;padding-top:12px;line-height:1.5;font-size:14px}
+.modelRow a{min-width:0;flex:1;overflow-wrap:anywhere}
+#place b{max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#places{overscroll-behavior:contain}
+@media(max-width:760px){#place b{max-width:28vw}#modelDialog{padding:15px}#modelDialog .modelActions button{font-size:13px;padding:10px 8px}}
+
+#quickModel{color:#ffcf72;font-size:14px;white-space:nowrap}
+@media(max-width:1130px){#quickModel span{display:none}}
+@media(min-width:761px) and (max-width:930px){#place b{max-width:108px}}
+@media(max-width:389px){#place{max-width:30vw}.control button{padding:6px}}

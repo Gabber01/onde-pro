@@ -1,6 +1,11 @@
 varying vec3 P;
 varying vec4 D;
 uniform vec3 view_position;
+#if SITE == 5
+uniform sampler2D modelMap;
+uniform float modelColumns;
+uniform float modelGround;
+#endif
 uniform sampler2D atlas;
 uniform sampler2D forest;
 uniform sampler2D lawn;
@@ -23,7 +28,7 @@ vec2 mirrored(vec2 v){return 1.-abs(fract(v*.5)*2.-1.);}
 vec3 sampleVilla(vec2 uv){return texture2D(atlas,uv/vec2(1536.,1024.)).rgb;}
 vec3 panorama(vec3 d){
  vec2 uv=vec2(.5+atan(d.z,d.x)*.159155,.5-asin(clamp(d.y,-1.,1.))*.31831);
-#if defined(SITE) && SITE != 4
+#if defined(SITE) && SITE != 4 && SITE != 5
  uv.y=clamp(.5-d.y/1.28,.003,.997);
  return texture2D(forest,uv).rgb;
 #else
@@ -200,8 +205,10 @@ void main(){
  deck=m==4;
  floorY=deck?y-.008:-100.;
  if(!deck){
+#if SITE != 5
   light+=room*(.15*exp(-.33*abs(z))+.11*exp(-.37*abs(z+7.)));
   if(m==14||m==3)light+=water*.056;
+#endif
  }
  light+=siteLight(P,m,floorY)+addedLight(P,n,floorY);
 #else
@@ -231,6 +238,19 @@ void main(){
 #if SITE != 4
  if(m==22&&D.x>.99){base=vec3(.42,.85,1.);ambient=vec3(1.);light=vec3(0.);}
 #endif
+#if SITE == 5
+ if(m==0){
+  float id=floor(D.w+.5);
+  if(id<0.){
+   float t=-id-1.;
+   vec2 offset=vec2(mod(t,modelColumns),floor(t/modelColumns));
+   base=texture2D(modelMap,(offset+.003+.994*fract(D.xy))/modelColumns).rgb;
+  }else base=vec3(floor(id/65536.),mod(floor(id/256.),256.),mod(id,256.))/255.;
+  base=mix(vec3(.125,.13,.145),base,.9);
+  ambient=vec3(.46,.51,.61)*(.64+.29*n.y+.42*key)+.045;
+  occ=1.;
+ }
+#endif
  vec3 col=base*(ambient+light)*occ;
  if(m>=16 && m<=20)col=glazing(m,n,v)+light*.139;
  if(m==1||m==12||m==23)col+=panorama(reflect(-v,n))*.21*(.35+.65*abs(n.y));
@@ -240,7 +260,12 @@ void main(){
   col=panorama(reflect(-v,n))*vec3(.48,.81,.99)*(.94-.35*f)+vec3(.032,.097,.124)*f+room*(.065+.071*D.w)*f+light*.44;
  }
  if(m==1||m==12)col+=panorama(reflect(-v,n))*.09;
-#if SITE == 4
+#if SITE == 5
+ if(m==6){
+  float distanceToEdge=max(abs(P.x),abs(P.z))/modelGround;
+  col=mix(col,panorama(-v),smoothstep(.61,1.,distanceToEdge));
+ }
+#elif SITE == 4
  col=mix(col,vec3(.065,.117,.17),smoothstep(35.,86.,dist)*.53);
 #else
  col=mix(col,vec3(.41,.39,.51),smoothstep(25.,60.,dist)*.37);

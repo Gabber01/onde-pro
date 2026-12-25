@@ -554,6 +554,9 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
    const i=g.ids.indexOf(old.uid);if(i!==-1)g.ids[i]=uid(next)
   }
  }
- return {tour,get radioShow(){return show()},override(d){if(mixing)manualPower.add(d.uid)},get open(){return isOpen()},get picking(){return picking},get playing(){return animated},
+ return {tour,includeNew(d){
+  const group=show().groups.find(g=>g.name===names[effectArea(d)]);
+  if(group)group.ids.push(uid(d))
+ },get radioShow(){return show()},override(d){if(mixing)manualPower.add(d.uid)},get open(){return isOpen()},get picking(){return picking},get playing(){return animated},
   invalidate(){if(mixing)force=true},sync,update,inspector,baseColor(d){if(mixing)stop()},replace,pick,tip,done,close,stop}
 }

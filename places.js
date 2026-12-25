@@ -7,20 +7,29 @@ const sites={
  park:{name:'Парк «Волна»',desc:'Холмы · стеклянный павильон и мост',views:[[.24,.215,31.5,0,3.17,2.1],[.01,.096,21,-.25,3.92,-2.61],[-.51,.36,23,-2,2.25,4.44],[.72,.22,16.8,4.17,1.78,6.3]]}
 };
 const sceneParam=new URLSearchParams(location.search).get('scene');
-const placeId=Object.hasOwn(sites,sceneParam)?sceneParam:'pines';
+const ownSite=!!userModels.active;
+const placeId=ownSite?userModels.active.id:Object.hasOwn(sites,sceneParam)?sceneParam:'pines';
 const estateSite=placeId==='estate';
-const siteInfo=sites[placeId],customSite=placeId!=='pines',parkSite=placeId==='park';
-const placeData=locations[placeId];
+const siteInfo=ownSite?{name:'Мой объект',views:userModels.views}:sites[placeId],customSite=placeId!=='pines',parkSite=placeId==='park';
+const placeData=ownSite?{lamps:[]}:locations[placeId];
 const basinLabel=estateSite?'Вода':parkSite?'Водоём':'Бассейн';
 (()=>{
  const brand=document.querySelector('.brand'),choose=document.createElement('button');
  choose.id='place';choose.setAttribute('aria-label','Сменить объект · '+siteInfo.name);choose.title='Выбрать объект';
  choose.innerHTML='<b>'+siteInfo.name+'</b><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>';
+ if(ownSite){
+  const title=userModels.active.name;
+  choose.querySelector('b').textContent=title;choose.title=title;
+  choose.setAttribute('aria-label','Сменить объект · '+title);
+  document.querySelectorAll('#views button').forEach((b,i)=>b.textContent=['Общий вид','Фасад','Сбоку','Сверху'][i]);
+  document.getElementById('orbit').title='Облёт объекта';document.getElementById('orbit').setAttribute('aria-label','Облёт объекта');
+ }
  brand.querySelector('span').replaceWith(choose);
  const menu=document.createElement('div');menu.id='places';menu.hidden=true;
  menu.innerHTML='<strong>Выбор объекта</strong>';
+ userModels.mount(menu);
  for(const [id,item] of Object.entries(sites)){
-  const a=document.createElement('a');a.href='?v=15&scene='+id;
+  const a=document.createElement('a');a.href='?v=16&scene='+id;
   if(id===placeId){a.setAttribute('aria-current','page');a.onclick=e=>{e.preventDefault();toggle(false)}}
   a.innerHTML='<b>'+item.name+'</b><small>'+item.desc+'</small>';menu.append(a)
  }
@@ -31,7 +40,7 @@ const basinLabel=estateSite?'Вода':parkSite?'Водоём':'Бассейн';
   if(open){
    const r=choose.getBoundingClientRect();
    menu.style.left=Math.max(6,Math.min(r.left,innerWidth-menu.offsetWidth-7))+'px';
-   menu.style.top=(r.bottom+7)+'px'
+   menu.style.top=(r.bottom+7)+'px';menu.style.maxHeight=(innerHeight-r.bottom-15)+'px'
   }
  }
  toggle(false);choose.onclick=()=>toggle(menu.hidden);
@@ -54,7 +63,7 @@ const basinLabel=estateSite?'Вода':parkSite?'Водоём':'Бассейн';
  }
 })();
 // Console centre on each deck, with its supporting surface height.
-const stationBase={estate:[.67,.458,.42],pines:[4.7,.34,1.08],gallery:[.165,.541,1.45],coast:[2.92,.45,1.43],park:[-.42,.54,-.56]}[placeId];
+const stationBase=ownSite?userModels.station:{estate:[.67,.458,.42],pines:[4.7,.34,1.08],gallery:[.165,.541,1.45],coast:[2.92,.45,1.43],park:[-.42,.54,-.56]}[placeId];
 async function loadPlaceMesh(name=placeId){
  const blob=await boot.blob(name+'.mesh');
  const data=await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();

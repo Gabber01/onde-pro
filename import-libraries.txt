@@ -1,0 +1,14 @@
+Onde Light • Model import libraries
+
+assimpjs 0.0.10 MIT https://registry.npmjs.org/assimpjs/-/assimpjs-0.0.10.tgz 
+earcut 3.3.0 ISC https://registry.npmjs.org/earcut/-/earcut-3.3.0.tgz git://github.com/mapbox/earcut.git
+fflate 0.8.4 MIT https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz 
+flatbuffers 25.9.23 Apache-2.0 https://registry.npmjs.org/flatbuffers/-/flatbuffers-25.9.23.tgz git+https://github.com/google/flatbuffers.git
+occt-import-js 0.0.23 LGPL-2.1 https://registry.npmjs.org/occt-import-js/-/occt-import-js-0.0.23.tgz 
+openskp 1.11.0 MIT https://registry.npmjs.org/openskp/-/openskp-1.11.0.tgz https://github.com/iamahsanmehmood/openskp
+web-ifc 0.0.81 MPL-2.0 https://registry.npmjs.org/web-ifc/-/web-ifc-0.0.81.tgz git+https://github.com/ThatOpen/engine_web-ifc.git
+
+Sources and build instructions for the unmodified WASM libraries
+https://github.com/kovacsv/occt-import-js
+https://github.com/Open-Cascade-SAS/OCCT
+https://github.com/ThatOpen/engine_web-ifc
