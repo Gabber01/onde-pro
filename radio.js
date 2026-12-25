@@ -36,61 +36,98 @@ function solarBody(post,c,x,y,z,axis,across,front,shape,light){
 function createRadio({getList,enabled,tune,change,activate,effects,build,items}){
  const sheet=document.createElement('canvas'),panel=document.createElement('div');
  sheet.id='links';sheet.setAttribute('aria-hidden','true');panel.id='network';
- panel.innerHTML=`<button id="radioOpen" aria-expanded="false" aria-label="Сеть LoRa"><svg viewBox="0 0 24 24"><path d="M12 12v9m-3 0h6M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg>LoRa <b></b> ▾</button>
+ panel.innerHTML=`<span class="radioBar" role="group" aria-label="Связь LoRa"><button id="linkToggle" aria-pressed="false" aria-controls="links">Показать линии</button><button id="radioOpen" aria-expanded="false" aria-label="Сеть LoRa"><svg viewBox="0 0 24 24"><path d="M12 12v9m-3 0h6M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg>LoRa <b></b> ▾</button></span>
  <div id="radioPanel" hidden><div class="radioHead"><strong>Base Station 16</strong><button aria-label="Закрыть сеть LoRa">×</button></div>
- <label><input type="checkbox" checked>Показать линии связи</label>
+ <button id="toStation">К станции</button>
  <select aria-label="Получатели LoRa"></select>
  <div class="radioActions"><button>Включить</button><button>Погасить</button></div>
  <button id="radioTest">Передать импульс</button>
- <small role="status"></small><small>Демо LoRa SOLAR 65. Схема показывает команды. Дальность связи не рассчитывается.</small></div>`;
+ <small role="status"></small><small>Демо LoRa. Для обычных светильников предполагается совместимый приёмник. Дальность связи не рассчитывается.</small></div>`;
  document.body.append(sheet,panel);
- const ctx=sheet.getContext('2d'),open=panel.firstChild,box=panel.querySelector('div'),check=box.querySelector('input'),select=box.querySelector('select'),info=box.querySelector('small');
+ const ctx=sheet.getContext('2d'),open=panel.querySelector('#radioOpen'),box=panel.querySelector('#radioPanel'),toggle=panel.querySelector('#linkToggle'),select=box.querySelector('select'),info=box.querySelector('small');
  const [on,off]=box.querySelectorAll('.radioActions button'),test=box.querySelector('#radioTest');
  let fixtures=[],last=null,selected=[],pulse=null,started=0,refresh=true;
+ const [sx,sy,sz]=stationBase;
+ let lines=false;
+ const stationView=box.querySelector('#toStation');
+ stationView.onclick=()=>{expand(false);if(stationView.dataset.near==='yes')buttons[0].click();else focusStation()};
+ function visibility(value){
+  lines=value;toggle.setAttribute('aria-pressed',String(value));
+  toggle.textContent=value?'Скрыть линии':'Показать линии';
+  sheet.hidden=test.hidden=!value;
+  pulse=null;refresh=true
+ }
+ visibility(false);
+ toggle.onclick=()=>{
+  visibility(!lines);
+  if(lines&&(stationView.dataset.near==='yes'||estateSite&&active===2))buttons[0].click()
+ };
  function expand(show){
   open.setAttribute('aria-expanded',show);box.hidden=!show;
-  if(show){refresh=true;updateTargets()}
+  if(show){relist(getList());updateTargets()}
  }
  open.onclick=()=>expand(box.hidden);box.querySelector('button').onclick=()=>expand(false);
  document.addEventListener('pointerdown',e=>{if(!panel.contains(e.target)&&!box.hidden)expand(false)});
  document.addEventListener('keydown',e=>{if(e.key==='Escape')expand(false)});
  function updateTargets(){
-  const v=select.value;
-  selected=fixtures.filter(d=>!v||v==='all'||v===d.uid||v==='posts'&&tune(d).scene===6||v==='spots'&&tune(d).scene===7);
+  const v=select.value,group=effects.radioShow.groups.find(g=>'group:'+g.key===v);
+  const ids=group&&new Set(group.ids);
+  selected=fixtures.filter(d=>ids?ids.has(d.uid):v==='all'||v==='unit:'+d.uid||v==='solar'&&tune(d).solar||v==='posts'&&tune(d).scene===6||v==='spots'&&tune(d).scene===7);
   on.disabled=off.disabled=test.disabled=!selected.length;
-  info.textContent=selected.length?'Выбрано '+selected.length+' из '+fixtures.length+' · включено '+selected.filter(d=>d.on).length:'Добавьте солнечные приборы в каталоге';
+  info.textContent=selected.length?'Выбрано '+selected.length+' из '+fixtures.length:fixtures.length?'Выберите получателей':'Добавьте светильники в каталоге';
   refresh=true
  }
  let membership=null;
  function relist(list){
-  last=list;fixtures=list.filter(d=>enabled(d)&&tune(d).solar&&d.uid);
-  const next=fixtures.map(d=>d.uid+':'+tune(d).scene+':'+items().indexOf(d)).join(',');
+  last=list;fixtures=list.filter(d=>enabled(d)&&d.uid);
+  const show=effects.radioShow;
+  const next=JSON.stringify([fixtures.map(d=>[d.uid,d.id]),show.name,show.groups.map(g=>[g.key,g.name,g.ids])]);
   if(next===membership){updateTargets();return}
+  const initial=membership===null;
   membership=next;
   const prev=select.value;
-  select.replaceChildren(new Option('Все солнечные приборы','all'),new Option('Фонари','posts'),new Option('Прожекторы','spots'));
-  for(const d of fixtures)select.add(new Option((tune(d).scene===6?'Фонарь':'Прожектор')+' · '+(items().indexOf(d)+1),d.uid));
-  select.value=[...select.options].some(o=>o.value===prev)?prev:'all';
+  select.replaceChildren(new Option('Все приборы · '+fixtures.length,'all'));
+  function section(label){const el=document.createElement('optgroup');el.label=label;select.append(el);return el}
+  const present=new Set(fixtures.map(d=>d.uid));
+  const groups=section('Сценарий «'+show.name+'»');
+  for(const g of show.groups){
+   const count=g.ids.filter(id=>present.has(id)).length;
+   if(count)groups.append(new Option(g.name+' · '+count,'group:'+g.key))
+  }
+  const solar=fixtures.filter(d=>tune(d).solar);
+  if(solar.length){
+   const types=section('Солнечные приборы');
+   types.append(new Option('Все солнечные приборы','solar'));
+   if(solar.some(d=>tune(d).scene===6))types.append(new Option('Фонари','posts'));
+   if(solar.some(d=>tune(d).scene===7))types.append(new Option('Прожекторы','spots'))
+  }
+  const units=section('Отдельный прибор');
+  for(const d of fixtures)units.append(new Option(d.id+' · '+(items().indexOf(d)+1),'unit:'+d.uid));
+  select.value=initial?(estateSite&&solar.length?'solar':'all'):[...select.options].some(o=>o.value===prev)?prev:'';
+  // Never broaden a command to the entire site if its recipient was removed.
+  if(!select.value){
+   const empty=new Option('Выберите получателей','');empty.disabled=true;select.prepend(empty);select.value=''
+  }
   open.querySelector('b').textContent=fixtures.length;updateTargets()
  }
- check.onchange=()=>{refresh=true};
- select.onchange=()=>{updateTargets();send()};
+ select.onchange=()=>{pulse=null;updateTargets()};
  function emit(ids){
+  if(!lines)return;
   const now=performance.now();
   if(!pulse||now-started>45)pulse=new Set();
   for(const id of ids)pulse.add(id);
   started=now;refresh=true
  }
  function send(){
-  check.checked=true;pulse=null;emit(selected.map(d=>d.uid));
-  info.textContent='Импульс LoRa · получателей '+selected.length
+  pulse=null;emit(selected.map(d=>d.uid));
+  info.textContent='Импульс LoRa · '+selected.length+' из '+fixtures.length
  }
  test.onclick=send;
  function power(value){
   const targets=new Set(selected.map(d=>d.uid));
   if(value)activate();
   change(()=>{for(const d of items())if(targets.has(d.uid)){d.on=value;if(value&&!d.level)d.level=100;effects.override(d)}});
-  send();info.textContent=(value?'Включено · ':'Погашено · ')+targets.size
+  relist(getList());send();info.textContent=(value?'Включено · ':'Погашено · ')+targets.size
  }
  on.onclick=()=>power(true);off.onclick=()=>power(false);
  build.pulse=emit;
@@ -102,8 +139,14 @@ function createRadio({getList,enabled,tune,change,activate,effects,build,items})
  function draw(changed){
   const list=getList();
   if(list!==last){relist(list);refresh=true}
-  const now=performance.now(),t=(now-started)/1080;
   if(!changed&&!refresh&&!pulse)return;
+  const posCam=cam.getPosition(),near=Math.hypot(posCam.x-sx,posCam.y-sy-1.14,posCam.z-sz)<5;
+  if(stationView.dataset.near!==(near?'yes':'no')){
+   stationView.dataset.near=near?'yes':'no';
+   stationView.textContent=near?'Вернуться к общему виду':'К станции'
+  }
+  if(!lines){refresh=false;return}
+  const now=performance.now(),t=(now-started)/1080;
   refresh=false;
   if(pulse&&t>1.45)pulse=null;
   const w=innerWidth,h=innerHeight,dpr=Math.min(devicePixelRatio,1.6);
@@ -111,8 +154,8 @@ function createRadio({getList,enabled,tune,change,activate,effects,build,items})
    sheet.width=Math.round(w*dpr);sheet.height=Math.round(h*dpr)
   }
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
-  if(!check.checked||(active===1||active===2)||cam.getPosition().distance(new pc.Vec3(.67,1.6,.42))<5)return;
-  const start=project(.451,1.939,.3);
+  if(near||estateSite&&active===2)return;
+  const start=project(sx-.219,sy+1.481,sz-.12);
   if(!start||start[0]<-10||start[0]>w+10||start[1]<0||start[1]>h)return;
   const [x,y]=start;
   ctx.lineCap='round';
@@ -120,14 +163,14 @@ function createRadio({getList,enabled,tune,change,activate,effects,build,items})
    ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.strokeStyle='rgba(87,231,255,'+alpha+')';ctx.lineWidth=1.7;ctx.stroke()
   }
   for(const d of fixtures){
-   if(!d.center)continue;
+   if(!d.center||(!selected.includes(d)&&!pulse?.has(d.uid)))continue;
    const to=project(...d.center);if(!to)continue;
    const [a,b]=to,dx=a-x,dy=b-y,len=Math.hypot(dx,dy);
    if(len<10||len>2*w+h)continue;
-   const lit=pulse?.has(d.uid),reach=selected.includes(d),arc=Math.min(len*.35,h*.17),mx=(x+a)/2,my=(y+b)/2-arc;
+   const lit=pulse?.has(d.uid),arc=Math.min(len*.35,h*.17),mx=(x+a)/2,my=(y+b)/2-arc;
    ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(mx,my,a,b);
    ctx.setLineDash([5,5]);ctx.lineWidth=lit?1.9:w<700?1:1.35;
-   ctx.strokeStyle=lit?'#91faff':!reach?'#a0cbe438':d.on?'#44ddffe0':'#a4b5c998';ctx.stroke();ctx.setLineDash([]);
+   ctx.strokeStyle=lit?'#91faff':d.on?'#44ddffe0':'#a4b5c998';ctx.stroke();ctx.setLineDash([]);
    if(lit){
     if(t<1){
      const px=x+dx*t,py=y+dy*t-2*arc*t*(1-t);
@@ -142,5 +185,5 @@ function createRadio({getList,enabled,tune,change,activate,effects,build,items})
   ctx.fillStyle='#082938ee';ctx.fillRect(x-width/2,y-60,width,26);ctx.lineWidth=1;ctx.strokeRect(x-width/2,y-60,width,26);
   ctx.fillStyle='#edfeff';ctx.fillText(name,x,y-43)
  }
- return {draw,begin(){relist(getList());emit(fixtures.map(d=>d.uid))}}
+ return {draw,begin(){relist(getList())}}
 }

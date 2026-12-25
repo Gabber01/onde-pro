@@ -228,6 +228,9 @@ void main(){
  if(m>=8 && m<=11)light=light/(1.+.34*light);
  if(m==6&&length(P.xz)>22.)ambient*=1.-.68*smoothstep(22.,31.,length(P.xz));
 #endif
+#if SITE != 4
+ if(m==22&&D.x>.99){base=vec3(.42,.85,1.);ambient=vec3(1.);light=vec3(0.);}
+#endif
  vec3 col=base*(ambient+light)*occ;
  if(m>=16 && m<=20)col=glazing(m,n,v)+light*.139;
  if(m==1||m==12||m==23)col+=panorama(reflect(-v,n))*.21*(.35+.65*abs(n.y));

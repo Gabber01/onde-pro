@@ -10,6 +10,7 @@ const boot=(()=>{
   sizes[placeId+'.mesh']=placeData.size;names[placeId+'.mesh']='Модель · '+siteInfo.name;
   if(!estateSite){sizes[placeId+'.jpg']=placeData.sky;names[placeId+'.jpg']='Панорама'}
  }
+ if(!estateSite){sizes['station.mesh']=10073;names['station.mesh']='Базовая станция LoRa'}
  const files=Object.keys(sizes),total=Object.values(sizes).reduce((a,b)=>a+b,0);
  const loaded={},tasks={},pending=new Set(files),controller=new AbortController();
  let bytes=0,last=start,ended=false,finished=false,speed=0,prev=0,stamp=start,timer,warming=true;

@@ -269,7 +269,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   const c={id,scene,kind,zone,photo,family:siteInfo.name,rgb:true,span:.15,lens:[],watt:18,power:'Эскиз',volts:siteInfo.name};
   catalog.set(id,c);return c
  });
- if(estateSite){
+ {
   const solar=solarCards();
   for(const c of solar)catalog.set(c.id,c);
   templates.push(...solar);products.unshift(...solar)
@@ -915,7 +915,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'#redo':'#undo').click()}
  });
  const effects=createEffects({getProject:()=>project,items,build,tune,area,zoneOf,lampName,isHome,dismiss,hideCard,history,persist,notify,activate,icon,xIcon});
- const radio=estateSite?createRadio({getList:()=>visualList,enabled:d=>!isHome(d)||project.base,tune,change,activate,effects,build,items}):null;
+ const radio=createRadio({getList:()=>visualList,enabled:d=>!isHome(d)||project.base,tune,change,activate,effects,build,items});
  render();
  radio?.begin();
  return {effects,radio,get inspecting(){return !editor.hidden||effects.open},get adjusting(){return !!(drag?.started||pendingProbe||editStart)},tick,dismiss}

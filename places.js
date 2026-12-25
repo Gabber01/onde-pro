@@ -20,7 +20,7 @@ const basinLabel=estateSite?'Вода':parkSite?'Водоём':'Бассейн';
  const menu=document.createElement('div');menu.id='places';menu.hidden=true;
  menu.innerHTML='<strong>Выбор объекта</strong>';
  for(const [id,item] of Object.entries(sites)){
-  const a=document.createElement('a');a.href='?v=13&scene='+id;
+  const a=document.createElement('a');a.href='?v=15&scene='+id;
   if(id===placeId){a.setAttribute('aria-current','page');a.onclick=e=>{e.preventDefault();toggle(false)}}
   a.innerHTML='<b>'+item.name+'</b><small>'+item.desc+'</small>';menu.append(a)
  }
@@ -53,15 +53,17 @@ const basinLabel=estateSite?'Вода':parkSite?'Водоём':'Бассейн';
   document.getElementById('orbit').title='Облёт парка'
  }
 })();
-async function loadPlaceMesh(){
- const blob=await boot.blob(placeId+'.mesh');
+// Console centre on each deck, with its supporting surface height.
+const stationBase={estate:[.67,.458,.42],pines:[4.7,.34,1.08],gallery:[.165,.541,1.45],coast:[2.92,.45,1.43],park:[-.42,.54,-.56]}[placeId];
+async function loadPlaceMesh(name=placeId){
+ const blob=await boot.blob(name+'.mesh');
  const data=await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
  const [n,k]=new Uint32Array(data,0,2);
  if(data.byteLength!==8+10*n+2*k)throw Error('Ошибка загрузки геометрии');
  const raw=new ArrayBuffer(8+28*n+4*k);
  new Uint32Array(raw,0,2).set([n,k]);
  const points=new Float32Array(raw,8,3*n),attr=new Float32Array(raw,8+12*n,4*n),indices=new Uint32Array(raw,8+28*n,k);
- const unit=estateSite?.002:.001;
+ const unit=name==='estate'||name==='station'?.002:.001;
  const p=new Int16Array(data,8,3*n),a=new Uint8Array(data,8+6*n,4*n),d=new Int16Array(data,8+10*n,k);
  for(let i=0;i<n;i++){
   points[3*i]=p[i]*unit;points[3*i+1]=p[n+i]*unit;points[3*i+2]=p[2*n+i]*unit;

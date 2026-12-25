@@ -181,6 +181,12 @@ function frame(k){
 }
 const state=frame(0),goal=frame(0);
 let focusWeight=0,focused=false,raised=0;
+function focusStation(){
+ if(estateSite){buttons[1].click();return}
+ const [x,y,z]=stationBase;
+ manual();setSpin(false);focused=true;
+ Object.assign(goal,[.22+Math.round((state[0]-.22)/(2*Math.PI))*2*Math.PI,.66,innerWidth<760?1.95:1.48,x,y+1.095,z]);
+}
 function focusLamp(d){
  manual();focused=true;
  const [x,y,z]=d.center;
@@ -213,7 +219,7 @@ function manual(){
  $('.hint').style.opacity=0;dirty=true
 }
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-function zoom(k){manual();goal[2]=clamp(goal[2]*k,estateSite?1.55:7,estateSite?92:44)}
+function zoom(k){manual();goal[2]=clamp(goal[2]*k,estateSite||focused?1.4:7,estateSite?92:44)}
 $('#plus').onclick=()=>zoom(.82);$('#minus').onclick=()=>zoom(1.22);
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-150,150)*.0015))},{passive:false});
 canvas.onpointerdown=e=>{manual();canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,[e.clientX,e.clientY])};
@@ -233,8 +239,8 @@ canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=e=>touches
 document.onkeydown=e=>{if(e.key==='Escape'&&!panel.hidden)$('#close').click();if(e.key==='Home')buttons[0].click()};
 if(innerWidth<760||matchMedia('(pointer:coarse)').matches)$('.hint').textContent='Коснитесь прибора для настройки · Двумя пальцами меняйте масштаб';
 async function load(){
- const [model,ao,source,forest,atlas,lawn]=await Promise.all([
- customSite?loadPlaceMesh():unpack('villa-v4.bin',39775456),customSite?new Uint8Array(512*512).fill(255):unpack('ground.bin',262144),fetch('house.frag?v=14').then(r=>r.text()),tex(customSite&&!estateSite?placeId+'.jpg':'forest4k.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
+ const [model,ao,source,forest,atlas,lawn,station]=await Promise.all([
+ customSite?loadPlaceMesh():unpack('villa-v4.bin',39775456),customSite?new Uint8Array(512*512).fill(255):unpack('ground.bin',262144),fetch('house.frag?v=15').then(r=>r.text()),tex(customSite&&!estateSite?placeId+'.jpg':'forest4k.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024),estateSite?null:loadPlaceMesh('station')]);
  const code=(customSite?'#define SITE '+({coast:1,gallery:2,park:3,estate:4})[placeId]+'\n':'')+source;
  const [n,count]=new Uint32Array(model,0,2);
  const pixels=new pc.Texture(device,{width:512,height:512,format:pc.PIXELFORMAT_R8,mipmaps:true});
@@ -255,6 +261,12 @@ async function load(){
  // Separate the original fixture housings from the metalwork of the house.
  if(!customSite)for(let j=0;j<n;j++)if(props[j*4+2]===12&&j>=12248)props[j*4+2]=30;
  add('Blender scene',vertices,props,indices,house);
+ if(station){
+  const [nv,ni]=new Uint32Array(station,0,2),p=new Float32Array(station,8,3*nv);
+  const [x,y,z]=stationBase;
+  for(let i=0;i<p.length;i+=3){p[i]+=x-.67;p[i+1]+=y-.458;p[i+2]+=z-.42}
+  add('Base Station 16',p,new Float32Array(station,8+12*nv,4*nv),new Uint32Array(station,8+28*nv,ni),house)
+ }
  const originals=customSite?placeData.lamps:await fetch('lamps.json').then(r=>r.json());
  const sky=material('pine-sky',code.slice(0,code.indexOf('vec3 glazing'))+`
  void main(){vec3 d=normalize(P-view_position);vec3 c=panorama(d);
