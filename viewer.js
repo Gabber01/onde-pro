@@ -233,11 +233,11 @@ document.onkeydown=e=>{if(e.key==='Escape'&&!panel.hidden)$('#close').click();if
 if(innerWidth<760||matchMedia('(pointer:coarse)').matches)$('.hint').textContent='Коснитесь прибора для настройки · Двумя пальцами меняйте масштаб';
 async function load(){
  const [model,ao,code,forest,atlas,lawn]=await Promise.all([
- unpack('villa-v4.bin',39775456),unpack('ground.bin',262144),fetch('house.frag?v=3').then(r=>r.text()),tex('forest4k.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
+ unpack('villa-v4.bin',39775456),unpack('ground.bin',262144),fetch('house.frag?v=10').then(r=>r.text()),tex('forest4k.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
  const [n,count]=new Uint32Array(model,0,2);
  const pixels=new pc.Texture(device,{width:512,height:512,format:pc.PIXELFORMAT_R8,mipmaps:true});
  pixels.lock().set(new Uint8Array(ao));pixels.unlock();
- const [extra,products]=await Promise.all([fetch('beam.glsl').then(r=>r.text()),fetch('catalog.json').then(r=>r.json())]);
+ const [extra,products]=await Promise.all([fetch('beam.glsl?v=10').then(r=>r.text()),fetch('catalog.json').then(r=>r.json())]);
  const [ies,raw]=await Promise.all([fetch('ies.json').then(r=>r.json()),unpack('ies.bin',6824344)]);
  if(raw.byteLength!==ies.width*ies.height*8)throw Error('Неполная таблица IES');
  const iesMap=new pc.Texture(device,{width:ies.width,height:ies.height,format:pc.PIXELFORMAT_RGBA16F,

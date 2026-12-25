@@ -46,11 +46,12 @@ vec3 glazing(int m,vec3 n,vec3 v){
 // emitted RGB, and the local basis of the luminaire.
 uniform highp sampler2D layoutMap;
 uniform int layoutCount;
-vec3 siteLight(vec3 point,int materialId){
+vec3 siteLight(vec3 point,int materialId,float minSourceY){
  vec3 sum=vec3(0.);
  for(int i=0;i<76;++i){
   if(i>=layoutCount)break;
   vec4 src=texelFetch(layoutMap,ivec2(0,i),0);
+  if(src.y<minSourceY)continue;
   vec3 d=point-src.xyz;
   float r2=dot(d,d);
   if(r2>49.)continue;
@@ -129,9 +130,15 @@ void main(){
  if(m>=8&&m<=11)diffuse=.73+.6*key;
  vec3 ambient=moon*diffuse+vec3(.028,.029,.037);
  vec3 light=vec3(0.);
- light+=room*.23*exp(-.66*abs(z-.28)-.43*max(0.,y-2.));
- light+=room*.27*exp(-.62*abs(z+9.6));
- light+=siteLight(P,m)+addedLight(P,n);
+ // Opaque roof membranes and raised metal caps above the two soffits.
+ // The lower terrace can still receive light from upstairs.
+ bool deck=m==4 || (m==1 && ((y>4.03 && y<4.14) || (y>7.73 && y<7.84)));
+ float floorY=deck?y-.005:-100.;
+ if(!deck){
+  light+=room*.23*exp(-.66*abs(z-.28)-.43*max(0.,y-2.));
+  light+=room*.27*exp(-.62*abs(z+9.6));
+ }
+ if(!deck || y<7.7)light+=siteLight(P,m,floorY)+addedLight(P,n,floorY);
  vec3 col=base*(ambient+light)*occ;
  if(m>=16 && m<=20)col=glazing(m,n,v)+light*.139;
  if(m==1||m==12||m==23)col+=panorama(reflect(-v,n))*.21*(.35+.65*abs(n.y));

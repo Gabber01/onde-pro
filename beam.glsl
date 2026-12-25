@@ -22,10 +22,11 @@ uniform vec4 axisSpread[32];
 uniform vec4 tintLength[32];
 uniform vec4 mounting[32];
 uniform float showBase;
-vec3 addedLight(vec3 point,vec3 normal){
+vec3 addedLight(vec3 point,vec3 normal,float minSourceY){
  vec3 sum=vec3(0.),litIES=vec3(0.);
  for(int i=0;i<32;i++){
   if(i>=fixtureCount)break;
+  if(originType[i].y<minSourceY)continue;
   vec3 d=point-originType[i].xyz;
   float dist2=dot(d,d);
   if(dist2>100. && gridIES[i].y<1.)continue;

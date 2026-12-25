@@ -13,7 +13,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  const byZone=i=>available().filter(d=>zoneOf(d)===i).sort((a,b)=>i>=3?a.p[2]-b.p[2]:a.p[0]-b.p[0]).map(uid);
  function example(){
   const groups=names.map((name,i)=>makeGroup(name,['wave','fade','breath','chase','wave'][i],[0,2,1,2,3][i],byZone(i)));
-  groups[1].period=15;groups[2].period=6;groups[3].period=7;groups[4].period=11;
+  groups.forEach((g,i)=>g.axis=i>=3?'z':'x');groups[1].period=15;groups[2].period=6;groups[3].period=7;groups[4].period=11;
   return {name:'Вечерняя волна',groups}
  }
  let si=0,gi=0,picking=false,editing=false,mixing=false,acc=0,reflect=0,force=false;
@@ -31,9 +31,22 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   const p=getProject();
   items().forEach(uid);
   if(!p.shows?.length)p.shows=[example()];
-  for(const s of p.shows)for(const g of s.groups)g.key??=key();
+  for(const s of p.shows)for(const g of s.groups){
+   g.key??=key();
+   // Recognize the original zone order saved before the direction selector existed.
+   if(!g.axis){
+    const z=names.indexOf(g.name);
+    g.axis=z>=0&&g.ids.join(',')===byZone(z).join(',')?(z>=3?'z':'x'):'ids'
+   }
+  }
   si=Math.min(p.activeShow??0,shows().length-1);gi=Math.min(gi,show().groups.length-1);
   compile();if(isOpen())draw()
+ }
+ function ordered(g){
+  const ids=g.ids.filter(id=>cache.has(id));
+  const axis=g.axis==='x'?0:g.axis==='z'?2:-1;
+  if(axis>=0)ids.sort((a,b)=>cache.get(a).p[axis]-cache.get(b).p[axis]);
+  return ids
  }
  function compile(){
   cache=new Map(available().map(d=>[uid(d),d]));
@@ -46,8 +59,8 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
    const timer=clock(g);
    if(!timer)continue;
    const colors=g.colors.map(hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255));
-   const ids=g.ids.filter(id=>cache.has(id));
-   timer.dynamic=!staticMode(g.mode)&&g.level>0;
+   const ids=ordered(g);
+   timer.dynamic=!staticMode(g)&&g.level>0;
    if(!timer.paused&&timer.dynamic)animated=true;
    ids.forEach((id,i)=>tracks.set(id,{g,timer,colors,i,n:ids.length}))
   }
@@ -60,14 +73,19 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   const rank=g.reverse?n-1-i:i;
   let p=(track.timer.time-(g.mode==='wave'?rank*g.gap:0))/g.period;
   p-=Math.floor(p);
-  let gain=g.level*.01;
-  if(g.mode==='breath')gain*=.08+.92*(.5+.5*Math.cos(p*2*Math.PI));
-  if(g.mode==='chase'){
+  let gain=g.level*.01,k=0;
+  if(g.mode==='breath'){
+   // The cycle is one complete breath. Blend to the next hue near the trough.
+   const beat=track.timer.time/g.period;
+   gain*=.035+.965*(.5+.5*Math.cos(p*2*Math.PI));
+   if(!g.oneColor)k=Math.floor(beat)%colors.length+Math.min(1,Math.max(0,(p-.31)/.38))
+  }else if(g.mode==='chase'){
    const d=Math.abs(p*n-rank);
-   gain*=.04+.96*Math.exp(-2.7*Math.min(d,n-d)**2)
-  }
-  const k=g.mode==='gradient'?rank/Math.max(1,n-1)*(colors.length-1):
-   g.mode==='fade'||g.mode==='wave'?p*colors.length:0;
+   gain*=.025+.975*Math.exp(-1.9*Math.min(d,n-d)**2)
+  }else if(g.mode==='gradient'){
+   // A continuous band moves from the first to the last lamp, wrapping seamlessly.
+   k=g.fixed?rank/Math.max(1,n-1)*(colors.length-1):(1+rank/n-p)*colors.length
+  }else if(g.mode==='wave'||g.mode==='fade')k=p*colors.length;
   const index=Math.floor(k),a=colors[index%colors.length],b=colors[(index+1)%colors.length];
   let t=k-index;t=t*t*(3-2*t);
   for(let j=0;j<3;j++)out[j]=(a[j]+(b[j]-a[j])*t)*gain;
@@ -85,8 +103,8 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   acc%=1/30;force=false;
   build.paint(mixing?sample:null);
   const time=clock(group())?.time||0;
-  if(isOpen()&&editing&&Math.floor(time*5)!==lastClock){
-   lastClock=Math.floor(time*5);
+  if(isOpen()&&editing&&!picking&&Math.floor(time*10)!==lastClock){
+   lastClock=Math.floor(time*10);paintStrip();
    $('#fxTime').textContent=String(Math.floor(time/60)).padStart(2,'0')+':'+String(Math.floor(time)%60).padStart(2,'0');
    $('#fxPosition').style.transform='scaleX('+(clock(group())?.dynamic?time/group().period%1:0)+')'
   }
@@ -103,41 +121,43 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  const box=document.createElement('div');box.id='fxBox';box.hidden=true;box.setAttribute('aria-label','Световые сценарии');
  document.body.append(box);
  box.innerHTML=`
-  <div class="fxHead"><button id="fxBack">‹ Группы</button><strong>Сценарии</strong>
+  <div class="fxHead"><strong>Сценарии</strong><button id="fxBack">К эффекту</button>
    <button id="fxSide" title="Перенести панель" aria-label="Перенести панель">${icon('M3 5h18v14H3zM10 5v14')}</button>
    <button id="fxClose" title="Свернуть" aria-label="Свернуть сценарии">${xIcon}</button>
   </div>
-  <div id="fxSingle" class="fxTransport">
-   <button id="fxPlay"></button><button id="fxStop" title="Остановить эту группу" aria-label="Остановить группу">${icon('M6 6h12v12H6z')}</button>
-   <button id="fxRestart" title="С начала" aria-label="Запустить группу с начала">${icon('M5 9a8 8 0 1 1 0 6M5 4v5h5')}</button>
-   <time id="fxTime">00:00</time>
-  </div>
-  <div id="fxTrack"><div id="fxPosition"></div></div>
-  <div class="fxScroll">
    <div id="fxMixer">
-    <div class="fxLine"><select aria-label="Сценарий" id="fxShow"></select>
+    <div class="fxLine fxChoose"><select aria-label="Сценарий" id="fxShow"></select>
      <button id="fxEdit" aria-label="Редактировать сценарий" title="Название и удаление">${edit}</button>
      <button id="fxNew" title="Новый сценарий" aria-label="Новый сценарий">${plus}Новый</button>
     </div>
     <div id="fxManage" hidden class="fxLine"><input id="fxName" type="text" maxlength="36" aria-label="Название сценария"><button id="fxDelete" class="fxRed">Удалить</button></div>
-    <div class="fxLine fxTitle"><b>Группы</b><button id="fxAdd">${plus}Создать группу</button></div>
-    <div id="fxRows"></div>
     <div class="fxLine fxAll"><button id="fxAll">${playIcon}Запустить все</button><button id="fxHold"></button><button id="fxBlack">Погасить все</button></div>
-    <div class="fxLine fxStatus"><span id="fxSummary" role="status"></span><button id="fxBase">Обычный свет</button></div>
+    <div class="fxLine fxStatus"><span id="fxSummary" role="status"></span><button id="fxBase">Обычный свет</button><button id="fxAdd" aria-label="Создать группу">${plus}Группа</button></div>
+    <div id="fxRows"></div>
    </div>
+   <div class="fxScroll">
    <div id="fxControls">
-    <div class="fxLine"><select id="fxGroup" aria-label="Группа"></select><button id="fxMembers">Приборы ${arrow}</button></div>
-    <div class="fxLine fxTitle"><b>Эффект</b><button id="fxSolo">Только эта группа</button></div>
+    <div class="fxLine fxCurrent"><strong></strong><button id="fxMembers">Приборы ${arrow}</button><button id="fxFold" title="Скрыть настройки" aria-label="Скрыть настройки">${icon('M5 9l7 7 7-7')}</button></div>
+    <div id="fxSingle" class="fxTransport">
+     <button id="fxPlay"></button><button id="fxStop" title="Остановить эту группу" aria-label="Остановить группу">${icon('M6 6h12v12H6z')}</button>
+     <button id="fxRestart" title="С начала" aria-label="Запустить группу с начала">${icon('M5 9a8 8 0 1 1 0 6M5 4v5h5')}</button>
+     <button id="fxSolo">Только</button><time id="fxTime">00:00</time>
+    </div>
+    <div id="fxTrack"><div id="fxPosition"></div></div>
     <div id="fxModes"></div>
-    <div id="fxColors"></div>
+    <div id="fxOrder" class="fxLine"><label for="fxAxis">Направление</label><select id="fxAxis">
+     <option value="ids">По порядку выбора</option><option value="-ids">Обратно по списку</option>
+     <option value="x">Слева направо →</option><option value="-x">Справа налево ←</option>
+     <option value="z">От дома к саду</option><option value="-z">Из сада к дому</option>
+    </select></div>
+    <div id="fxStrip" aria-label="Цвет каждого прибора"></div>
+    <div class="fxPalette"><label class="fxSwitch"><input type="checkbox" id="fxFixed"><span id="fxFixedText"></span></label><div id="fxColors"></div></div>
     <div class="fxLine" id="fxFields">
      <label>Цикл${numberBox('fxPeriod','Цикл, секунды',1,300,'с')}</label>
      <label>Шаг${numberBox('fxGap','Шаг, секунды',0,60,'с')}</label>
      <label>Яркость${numberBox('fxLevel','Яркость группы',0,100,'%')}</label>
     </div>
-    <div class="fxLine fxBottom"><label class="fxSwitch"><input type="checkbox" id="fxReverse">В обратном порядке</label>
-     <button id="fxDrop" class="fxRed">Удалить группу</button></div>
-    <div id="fxHint"></div>
+    <div class="fxLine fxBottom"><div id="fxHint"></div><button id="fxDrop" class="fxRed">Удалить группу</button></div>
    </div>
    <div id="fxPicker" hidden>
     <div class="fxLine"><input type="text" id="fxGroupName" aria-label="Название группы" maxlength="36"><button id="fxDone">Готово</button></div>
@@ -149,7 +169,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   </div>`;
  const modesBox=$('#fxModes'),list=$('#fxList'),scroll=box.querySelector('.fxScroll');
  const controls=$('#fxControls'),picker=$('#fxPicker'),manage=$('#fxManage');
- const play=$('#fxPlay'),chooseShow=$('#fxShow'),chooseGroup=$('#fxGroup');
+ const play=$('#fxPlay'),chooseShow=$('#fxShow');
  const mixer=$('#fxMixer'),rows=$('#fxRows'),hold=$('#fxHold');
  const stopIcon=icon('M6 6h12v12H6z');
  const running=()=>Array.from(clocks.values()).some(c=>!c.paused);
@@ -157,6 +177,10 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   const c=clock(group()),any=running(),paused=clocks.size&&!any;
   play.innerHTML=(!c||c.paused?playIcon:pauseIcon)+(!c?'Пуск группы':c.paused?'Продолжить':'Пауза');
   play.disabled=$('#fxRestart').disabled=$('#fxSolo').disabled=!count(group());
+  if(staticMode(group())){
+   play.innerHTML=(c?stopIcon:playIcon)+(c?'Погасить':'Включить');
+  }
+  $('#fxStop').hidden=staticMode(group());
   $('#fxStop').disabled=!c;
   hold.innerHTML=paused?playIcon:pauseIcon;
   hold.title=paused?'Продолжить активные группы':'Пауза активных групп';
@@ -164,12 +188,15 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   mini.hidden=isOpen()||!mixing;mini.innerHTML=clocks.size?hold.innerHTML:icon('M12 3v3M12 18v3M3 12h3M18 12h3M16 12a4 4 0 1 0-8 0a4 4 0 0 0 8 0');
   mini.title=clocks.size?hold.title:'Вернуть обычный свет';mini.setAttribute('aria-label',mini.title);
   launch.classList.toggle('live',any);launch.setAttribute('aria-expanded',isOpen());
-  $('#fxSummary').textContent=!mixing?'Сейчас включён обычный свет':!clocks.size?'Все погашены':(paused?'На паузе · ':'Работают · ')+Array.from(clocks.values()).filter(t=>paused||!t.paused).length+' из '+show().groups.length;
+  $('#fxSummary').textContent=!mixing?'Обычный свет':!clocks.size?'Все погашены':(paused?'На паузе · ':'Работают · ')+Array.from(clocks.values()).filter(t=>paused||!t.paused).length+' из '+show().groups.length;
   $('#fxBase').hidden=!mixing;
   $('#fxAll').disabled=!show().groups.some(count);
   $('#fxSingle').hidden=$('#fxTrack').hidden=!editing||picking;
-  $('#fxBack').hidden=!editing&&!picking;
-  box.querySelector('.fxHead strong').textContent=picking?'Приборы':editing?'Настройка':'Сценарии';
+  $('#fxTime').hidden=staticMode(group());
+  $('#fxRestart').hidden=staticMode(group());
+  box.classList.toggle('editing',editing&&!picking);
+  $('#fxBack').hidden=!picking;scroll.hidden=!editing&&!picking;
+  box.querySelector('.fxHead strong').textContent=picking?'Приборы':'Сценарии';
   if(!mixer.hidden)refreshRows();
   lastClock=-1;force=true
  }
@@ -201,6 +228,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  $('#fxBlack').onclick=()=>{mixing=true;clocks.clear();changed()};
  $('#fxBase').onclick=stop;
  play.onclick=()=>{
+  if(staticMode(group())){toggleGroup(group());return}
   const c=clock(group());
   if(c&&!c.paused)c.paused=true;else startGroup(group());
   changed()
@@ -211,7 +239,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  function view(detail){
   picking=false;editing=detail;manage.hidden=true;scroll.scrollTop=0;hideCard();draw()
  }
- $('#fxBack').onclick=()=>view(false);
+ $('#fxBack').onclick=done;$('#fxFold').onclick=()=>view(false);
  function refreshRows(){
   const groups=show().groups;
   while(rows.children.length>groups.length)rows.lastChild.remove();
@@ -223,17 +251,17 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
     rows.append(row)
    }
    const [go,name,only,gear]=row.children,c=clock(g),size=count(g);
-   row.classList.toggle('active',!!c);
+   row.classList.toggle('active',!!c);row.classList.toggle('selected',editing&&i===gi);
    const label=c?'Остановить':'Запустить';
    go.innerHTML=c?stopIcon:playIcon;
    go.title=label+' · '+g.name;go.setAttribute('aria-label',go.title);
    go.disabled=only.disabled=!size;
    go.onclick=()=>toggleGroup(g);
    name.firstChild.textContent=g.name+' · '+size;
-   name.lastChild.textContent=(c?(c.paused?'Пауза · ':'Вкл · '):mixing?'Выкл · ':'')+modes[g.mode];
+   name.lastChild.textContent=editing?(c?.paused?'Пауза':modes[g.mode]):(c?(c.paused?'Пауза · ':'Вкл · '):mixing?'Выкл · ':'')+modes[g.mode];
    name.title=gear.title='Настроить · '+g.name;
    gear.setAttribute('aria-label',gear.title);
-   name.onclick=gear.onclick=()=>{gi=i;view(true)};
+   name.onclick=gear.onclick=()=>{const expand=!editing||gi!==i;gi=i;view(expand)};
    only.title='Только '+g.name;only.setAttribute('aria-label',only.title);
    only.onclick=()=>solo(g)
   })
@@ -255,15 +283,15 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   if(redraw)draw()
  }
  function preview(){
-  if(!clock(group())&&count(group())){startGroup(group());changed()}
+  if((!clock(group())||clock(group()).paused)&&count(group())){startGroup(group());changed()}
   force=true
  }
  function draw(){
   chooseShow.replaceChildren(...shows().map((s,i)=>new Option(s.name,i)));chooseShow.value=si;
-  chooseGroup.replaceChildren(...show().groups.map((g,i)=>new Option(g.name+' · '+count(g),i)));chooseGroup.value=gi;
+  box.querySelector('.fxCurrent strong').textContent=group().name;$('#fxMembers').firstChild.textContent='Приборы · '+count(group())+' ';
   $('#fxName').value=show().name;$('#fxGroupName').value=group().name;
   $('#fxDelete').disabled=shows().length===1;
-  mixer.hidden=picking||editing;controls.hidden=picking||!editing;picker.hidden=!picking;
+  mixer.hidden=picking;controls.hidden=picking||!editing;picker.hidden=!picking;
   document.body.classList.toggle('fxPicking',picking);
   if(picking)drawMembers();else if(editing)drawEffect();
   transport()
@@ -284,7 +312,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  titleInput($('#fxName'),show);titleInput($('#fxGroupName'),group);
  $('#fxEdit').onclick=()=>{manage.hidden=!manage.hidden;if(!manage.hidden)$('#fxName').focus()};
  chooseShow.onchange=()=>{si=+chooseShow.value;getProject().activeShow=si;persist();gi=0;manage.hidden=true;stop();draw()};
- chooseGroup.onchange=()=>{gi=+chooseGroup.value;draw()};
+
  function newGroup(newShow){
   save(()=>{
    if(newShow){
@@ -368,17 +396,20 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   let msg='';
   if(!members.length)msg='Выберите приборы на вилле или в списке.';
   else if(!members.some(d=>d.on&&d.level>0&&saved[preset][zoneOf(d)][1]>0))msg='Приборы или их зоны выключены.';
-  else if(members.some(d=>!tune(d).rgb))msg='У белых моделей меняется только яркость.';
+  else if(g.mode==='gradient')msg=g.fixed?'Цвета закреплены за приборами.':'Цвета плавно движутся вдоль группы. Цикл задаёт время одного прохода.';
+  else if(g.mode==='breath')msg=g.oneColor?'Свет плавно гаснет и разгорается.':'Один цикл — один вдох. На спаде цвет меняется на следующий.';
+  else if(g.mode==='solid')msg='Постоянная яркость и цвет.';
   else if(g.mode==='wave')msg='Шаг задаёт задержку между соседними приборами.';
   else if(g.mode==='chase')msg='Порядок включения совпадает с порядком выбора.';
   else if(g.mode==='fade')msg='Все приборы меняют цвет одновременно.';
+  if(members.some(d=>!tune(d).rgb))msg+=' У белых моделей меняется только яркость.';
   $('#fxHint').textContent=msg
  }
- const single=mode=>['breath','chase','solid'].includes(mode);
- const staticMode=mode=>['solid','gradient'].includes(mode);
+ const single=g=>g.mode==='chase'||g.mode==='solid'||g.mode==='breath'&&g.oneColor;
+ const staticMode=g=>g.mode==='solid'||g.mode==='gradient'&&g.fixed;
  for(const [key,label] of Object.entries(modes)){
   const b=document.createElement('button');b.textContent=label;b.dataset.mode=key;
-  b.onclick=()=>{save(()=>{group().mode=key});preview()};
+  b.onclick=()=>{save(()=>{group().mode=key});if(count(group())){startGroup(group(),true);changed()}};
   modesBox.append(b)
  }
  function editValue(input,prop){
@@ -388,18 +419,51 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   },cancel=>{if(previous&&!cancel)history(previous);previous=null;compile()})
  }
  editValue($('#fxPeriod'),'period');editValue($('#fxGap'),'gap');editValue($('#fxLevel'),'level');
- $('#fxReverse').onchange=e=>{save(()=>group().reverse=e.target.checked);preview()};
+ $('#fxAxis').onchange=e=>{
+  const v=e.target.value;
+  save(()=>{group().axis=v.replace('-','');group().reverse=v.startsWith('-')});preview()
+ };
+ $('#fxFixed').onchange=e=>{save(()=>group()[group().mode==='breath'?'oneColor':'fixed']=e.target.checked);preview()};
+ const strip=$('#fxStrip'),stripColor=new Float32Array(3);
+ let chips=[];
+ function makeStrip(g){
+  chips=ordered(g).map((id,i)=>{
+   const el=document.createElement('span'),d=cache.get(id);
+   el.title=(i+1)+' · '+lampName(d);
+   return {id,el,d}
+  });
+  strip.replaceChildren(...chips.map(c=>c.el));strip.hidden=!chips.length
+ }
+ function paintStrip(){
+  for(const {id,el,d} of chips){
+   sample(id,stripColor);
+   const level=d.on?d.level*.01*saved[preset][zoneOf(d)][1]*.01:0;
+   let [r,g,b]=stripColor;
+   if(!tune(d).rgb){r=Math.max(r,g,b);g=r*.89;b=r*.68}
+   el.style.backgroundColor='rgb('+Math.round(255*level*r)+','+Math.round(255*level*g)+','+Math.round(255*level*b)+')'
+  }
+ }
  function drawEffect(){
   const g=group(),mode=g.mode;
-  $('#fxReverse').checked=g.reverse;
-  $('#fxReverse').parentElement.hidden=!['wave','gradient','chase'].includes(mode);
+  if(editing)requestAnimationFrame(()=>{
+   const row=rows.children[gi];if(!row||mixer.hidden||!editing)return;
+   const r=row.getBoundingClientRect(),b=rows.getBoundingClientRect();
+   if(r.left<b.left||r.right>b.right)rows.scrollLeft+=r.left-b.left;
+   if(r.top<b.top||r.bottom>b.bottom)rows.scrollTop+=r.top-b.top
+  });
+  $('#fxOrder').hidden=!['wave','gradient','chase'].includes(mode);
+  $('#fxAxis').value=(g.reverse?'-':'')+(g.axis||'ids');
+  $('#fxFixed').parentElement.hidden=mode!=='breath'&&mode!=='gradient';
+  $('#fxFixed').checked=!!(mode==='breath'?g.oneColor:g.fixed);
+  $('#fxFixedText').textContent=mode==='breath'?'Один цвет':'Без движения';
+  makeStrip(g);
   for(const b of modesBox.children)b.setAttribute('aria-pressed',b.dataset.mode===mode);
   $('#fxGap').closest('label').hidden=mode!=='wave';
-  $('#fxPeriod').closest('label').hidden=staticMode(mode);
+  $('#fxPeriod').closest('label').hidden=staticMode(g);
   writeNumber($('#fxPeriod'),g.period);writeNumber($('#fxGap'),g.gap);writeNumber($('#fxLevel'),g.level);
   const colors=$('#fxColors');colors.replaceChildren();
-  const n=single(mode)?1:g.colors.length;
-  const caption=document.createElement('span');caption.textContent=n===1?'Цвет':'Цвета';colors.append(caption);
+  const n=single(g)?1:g.colors.length;
+  const caption=document.createElement('span');caption.textContent=n===1?'Цвет':'Цвета';if($('#fxFixed').parentElement.hidden)colors.append(caption);
   for(let i=0;i<n;i++){
    const c=document.createElement('input');c.type='color';c.value=g.colors[i];c.setAttribute('aria-label','Цвет '+(i+1));
    let old=null;

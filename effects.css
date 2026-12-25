@@ -132,3 +132,90 @@ body.fxPicking #hoverName{pointer-events:none}
  #fxBox .fxOnly{padding-inline:6px}
  .fxName small{font-size:11px}
 }
+
+/* Square surfaces, with a small radius reserved for actions. */
+body :not(button),body :not(button)::before,body :not(button)::after{border-radius:0!important}
+body input[type=color]::-webkit-color-swatch{border-radius:0!important}
+body input[type=color]::-moz-color-swatch{border-radius:0!important}
+body button{border-radius:5px!important}
+#fxMixer{padding:8px 14px 10px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#59616a transparent}
+#fxBox .fxAll{padding-top:8px;border:0}
+#fxBox .fxStatus{margin:2px 0}
+#fxRows{margin:0;gap:1px}
+#fxBox .fxRow{border:0;border-bottom:1px solid #ffffff19;background:transparent;padding-inline:3px}
+#fxBox .fxRow.active{background:#ffca5910}
+#fxBox .fxRow.selected{box-shadow:inset 2px 0 var(--gold);background:#ffca591c}
+#fxBox .fxGo{background:#ffffff10;color:var(--gold)}
+#fxBox .active .fxGo{color:#141719;background:var(--gold)}
+#fxBox .fxGo:hover{background:#ffcc6885}
+#fxBox .fxHead{padding-top:5px}
+#fxBox.editing .fxHead{position:absolute;right:0;top:0;padding:5px 6px;gap:2px}
+#fxBox.editing .fxHead strong{display:none}
+#fxBox.editing .fxChoose{margin-right:73px}
+#fxBox.editing #fxNew{font-size:0;gap:0}
+#fxBox.editing #fxMixer{padding:5px 12px 0;overflow:visible;flex:none}
+#fxBox.editing #fxRows{max-height:clamp(105px,24dvh,232px);overflow:auto;scrollbar-width:thin;scrollbar-color:#59616a transparent}
+#fxBox.editing .fxRow{padding:2px 3px;grid-template-columns:30px minmax(0,1fr) auto 27px;gap:4px}
+#fxBox.editing .fxRow button{height:29px;min-height:29px;padding:3px 5px}
+#fxBox.editing .fxRow .fxName{flex-direction:row;align-items:center;justify-content:flex-start;gap:7px}
+#fxBox.editing .fxName span{font-size:12px}
+#fxBox.editing .fxName small{font-size:11px;flex-shrink:2}
+#fxBox.editing .fxRow.selected .fxGear{color:var(--gold)}
+#fxBox.editing .fxAll{padding-top:4px}
+#fxBox.editing .fxAll button,#fxBox.editing .fxStatus button{min-height:28px;padding-block:4px;font-size:12px}
+#fxBox.editing .fxScroll{padding:5px 12px 10px;border-top:1px solid #ffffff34}
+.fxCurrent strong{margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+#fxBox .fxCurrent button{min-height:28px;padding-block:4px}
+#fxBox #fxSingle{padding:5px 0}
+#fxBox #fxSingle button{min-height:30px;padding:5px 7px;font-size:12px}
+#fxBox #fxPlay{min-width:91px}
+#fxBox #fxTime{font-size:13px}
+#fxTrack{margin-bottom:7px}
+#fxOrder{margin-top:6px;font-size:12px;color:#cbd1d8}
+#fxBox #fxAxis{padding:4px;height:29px;font-size:12px}
+#fxStrip{display:flex;gap:2px;margin-top:7px;height:10px;background:#090a0c}
+#fxStrip span{flex:1}
+#fxColors{margin:7px 0}
+#fxBox #fxMembers{color:#ffd781}
+#fxBox #fxModes button{min-height:30px}
+@media(max-width:760px),(max-height:630px){
+ #fxBox.editing #fxRows{display:flex;overflow-x:auto;scroll-snap-type:x proximity;padding-block:2px;max-height:none}
+ #fxBox.editing #fxRows .fxRow{flex:none;display:flex;scroll-snap-align:start;padding-inline:2px}
+ #fxBox.editing #fxRows .fxName small,#fxBox.editing .fxGear,#fxBox.editing .fxOnly{display:none}
+ #fxBox.editing #fxRows .fxName{max-width:150px}
+ #fxBox.editing .fxChoose{margin-right:37px}
+ #fxBox.editing .fxAll,#fxBox.editing .fxStatus{display:none}
+ #fxBox.editing #fxMixer{padding-inline:9px}
+ #fxBox.editing #fxShow{height:32px}
+ #fxBox.editing .fxHead{padding-block:4px}
+ #fxBox.editing .fxScroll{padding:5px 9px 9px}
+ #fxBox.editing #fxSingle{gap:4px}
+ #fxBox.editing #fxTime{font-size:12px}
+}
+@media(max-height:630px) and (min-width:761px){#fxBox.editing .fxChoose{margin-right:74px}}
+@media(max-width:345px){#fxBox.editing #fxTime{display:none}}
+
+
+#fxBox.editing #fxRows{max-height:clamp(105px,24.5dvh,240px)}
+#fxBox.editing .fxName span{flex-shrink:0;max-width:72%}
+#fxBox.editing .fxName small{min-width:0}
+#fxBox.editing .fxRow .fxName{gap:5px}
+@media(max-width:760px),(max-height:630px){
+ #fxBox.editing #fxShow{font-size:14px;line-height:1.25;padding:4px 7px}
+ #fxBox.editing #fxRows .fxName span{max-width:100%}
+ #fxBox.editing #fxRows{scrollbar-width:none}
+ #fxBox.editing #fxRows .fxRow{scroll-snap-align:start}
+}
+.fxPalette{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:7px 0}
+.fxPalette .fxSwitch{margin-right:auto}
+#fxControls #fxColors{margin:0;flex:1;justify-content:flex-end}
+#fxColors input{min-width:21px}
+#fxBox .fxBottom{align-items:flex-start}
+#fxHint{margin:2px 0 0}
+@media(min-width:761px) and (max-height:759px){
+ #fxBox.editing .fxRow button{height:27px;min-height:27px}
+ #fxBox.editing .fxScroll{padding-top:2px}
+ #fxBox.editing #fxModes button{min-height:27px;padding-block:4px}
+ .fxPalette{margin:4px 0}
+ #fxBox.editing #fxFields .entry{margin-top:2px}
+}
