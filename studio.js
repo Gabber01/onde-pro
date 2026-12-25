@@ -391,6 +391,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  }
  let projected=null,point=new pc.Vec3(),ray=new pc.Vec3(),screen=new pc.Vec3();
  const positions=[];
+ const finger=matchMedia('(pointer:coarse)');
  function tick(cameraChanged=true){
   if(pendingProbe){
    const next=pendingProbe;pendingProbe=null;
@@ -416,11 +417,34 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    if(d!==preview&&length>.16&&pick(0,0,false,ray.mulScalar(1/length),length-.16))return;
    xy.hide=false;xy.x=screen.x;xy.y=screen.y
   });
+  // Split overlapping hit boxes at their midpoint, preserving the outer edges.
+  // A nearby original sconce must not steal the pointer from a placed model.
+  const radius=finger.matches?17:13.5;
+  for(let i=0;i<visualList.length;i++){
+   const a=positions[i];if(a.hide)continue;
+   a.left=a.right=a.top=a.bottom=0;
+   for(let j=0;j<i;j++){
+    const b=positions[j];if(b.hide)continue;
+    const dx=b.x-a.x,dy=b.y-a.y;
+    const overlap=radius-Math.max(Math.abs(dx),Math.abs(dy))*.5;
+    if(overlap<=0||overlap>radius-.5)continue;
+    if(Math.abs(dx)>Math.abs(dy)){
+     const l=dx>0?a:b,r=dx>0?b:a;
+     l.right=Math.max(l.right,overlap);r.left=Math.max(r.left,overlap)
+    }else{
+     const t=dy>0?a:b,u=dy>0?b:a;
+     t.bottom=Math.max(t.bottom,overlap);u.top=Math.max(u.top,overlap)
+    }
+   }
+  }
   if(hovered&&(spin||touches.size||hovered.hidden))hideCard();
   visualList.forEach((d,i)=>{
    const tag=tags.children[i],xy=positions[i],ghost=d===preview;
    if(tag.hidden!==xy.hide)tag.hidden=xy.hide;
    if(xy.hide){tag.item=null;return}
+   const clip=xy.left||xy.right||xy.top||xy.bottom?
+    'inset('+xy.top+'px '+xy.right+'px '+xy.bottom+'px '+xy.left+'px)':'';
+   if(tag.clip!==clip){tag.clip=clip;tag.style.clipPath=clip}
    if(tag.sx!==xy.x||tag.sy!==xy.y){
     tag.sx=xy.x;tag.sy=xy.y;
     tag.style.transform='translate3d('+xy.x+'px,'+xy.y+'px,0) translate(-50%,-50%)'

@@ -170,6 +170,7 @@ canvas.cross{cursor:pointer}canvas.blocked{cursor:not-allowed}#placing.blocked{b
 
 /* Transparent hit targets keep the luminaires themselves visible. */
 #tags .tag{position:absolute;left:0;top:0;width:27px;height:27px;border:0;padding:0;pointer-events:auto;touch-action:none;cursor:grab;color:transparent;background:transparent;transition:none;outline-offset:2px;font-size:11px;font-weight:700}
+#tags .tag.mine{z-index:1}
 #tags .tag:active{cursor:grabbing}
 #tags .tag:is(.located,:focus-visible){outline:2px solid #ffcf72}
 #tags.numbered .tag:not(.preview){color:white;background:#13181ee8;border:1px solid #ffffffb3}
