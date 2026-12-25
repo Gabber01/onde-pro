@@ -467,7 +467,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    const next=pendingProbe;pendingProbe=null;
    if(next.draft===draft)probe(next.x,next.y)
   }
-  const settings=preset+'-'+JSON.stringify(saved[preset]);
+  const settings=preset+'-'+JSON.stringify(saved[preset].slice(0,roomIndex));
   if(lastSettings!==settings){lastSettings=settings;rebuild();if(selection>=0&&!editor.hidden)updateFields()}
   const changed=projected!==visualList;
   if(!changed&&!cameraChanged)return;

@@ -30,6 +30,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  }
  let si=0,gi=0,picking=false,editing=false,mixing=false,acc=0,reflect=0,force=false;
  let onlySelected=false,animated=false;
+ let comparison=null;
  const clocks=new Map();
  const manualPower=new Set();
  const tracks=new Map();
@@ -58,7 +59,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
    }
   }
   si=Math.min(p.activeShow??0,shows().length-1);gi=Math.min(gi,show().groups.length-1);
-  compile();if(isOpen())draw()
+  compile();if(isOpen())draw();else transport()
  }
  function ordered(g){
   const ids=g.ids.filter(id=>cache.has(id));
@@ -73,6 +74,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   for(const id of clocks.keys()){
    if(!show().groups.some(g=>g.key===id&&count(g)))clocks.delete(id)
   }
+  if(comparison&&!clocks.has(comparison.key))restoreMix();
   for(const g of show().groups){
    const timer=clock(g);
    if(!timer)continue;
@@ -160,6 +162,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
     </div>
     <div id="fxManage" hidden class="fxLine"><input id="fxName" type="text" maxlength="36" aria-label="Название сценария"><button id="fxDelete" class="fxRed">Удалить</button></div>
     <div class="fxLine fxAll"><button id="fxAll">${playIcon}Запустить все</button><button id="fxHold"></button><button id="fxBlack">Погасить все</button></div>
+    <div id="fxRoom"></div>
     <div class="fxLine fxStatus"><span id="fxSummary" role="status"></span><button id="fxBase">Обычный свет</button><button id="fxAdd" aria-label="Создать группу">${plus}Группа</button></div>
     <div id="fxRows"></div>
    </div>
@@ -198,6 +201,12 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
     <div id="fxList"></div>
    </div>
   </div>`;
+ roomControls($('#fxRoom'),true);
+ const compareBar=document.createElement('div');
+ compareBar.id='compareBar';compareBar.hidden=true;compareBar.className='glass';
+ compareBar.innerHTML='<span></span><button>Вернуть свет</button>';
+ compareBar.lastChild.onclick=returnLight;
+ $('#scenes').before(compareBar);
  const modesBox=$('#fxModes'),list=$('#fxList'),scroll=box.querySelector('.fxScroll');
  const controls=$('#fxControls'),picker=$('#fxPicker'),manage=$('#fxManage');
  if(parkSite)box.classList.add('right');
@@ -220,8 +229,18 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   mini.hidden=isOpen()||!mixing;mini.innerHTML=clocks.size?hold.innerHTML:icon('M12 3v3M12 18v3M3 12h3M18 12h3M16 12a4 4 0 1 0-8 0a4 4 0 0 0 8 0');
   mini.title=clocks.size?hold.title:'Вернуть обычный свет';mini.setAttribute('aria-label',mini.title);
   launch.classList.toggle('live',any);launch.setAttribute('aria-expanded',isOpen());
-  $('#fxSummary').textContent=!mixing?'Обычный свет':!clocks.size?'Все погашены':(paused?'На паузе · ':'Работают · ')+Array.from(clocks.values()).filter(t=>paused||!t.paused).length+' из '+show().groups.length;
+  $('#fxSummary').textContent=!mixing?'Обычный свет':!clocks.size?'Группы выкл.':(paused?'На паузе · ':'Работают · ')+Array.from(clocks.values()).filter(t=>paused||!t.paused).length+' из '+show().groups.length;
+  const selected=comparison&&show().groups.find(g=>g.key===comparison.key);
+  compareBar.hidden=!selected;
+  if(selected){
+   const summary=(paused?'Пауза · ':'Только ')+selected.name;
+   $('#fxSummary').textContent=summary;
+   compareBar.firstChild.textContent=summary;compareBar.firstChild.title=summary
+  }
   $('#fxBase').hidden=!mixing;
+  $('#fxBase').textContent=selected?'Вернуть свет':'Обычный свет';
+  $('#fxSolo').textContent=selected===group()?'Вернуть':'Только';
+  $('#fxSolo').setAttribute('aria-pressed',selected===group());
   $('#fxAll').disabled=!show().groups.some(count);
   $('#fxSingle').hidden=$('#fxTrack').hidden=!editing||picking;
   $('#fxTime').hidden=staticMode(group());
@@ -235,13 +254,38 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  // Transient clocks are independent of the saved scene and the editor selection.
  function startGroup(g,reset=false){
   if(!count(g))return;
+  if(comparison&&comparison.key!==g.key)clearPreview();
   activate();mixing=true;for(const id of g.ids)manualPower.delete(id);build.pulse?.(g.ids);
   if(reset||!clock(g))clocks.set(g.key,{time:0,paused:false});
   else clock(g).paused=false
  }
  function changed(){compile();transport()}
- function stop(){manualPower.clear();mixing=false;clocks.clear();acc=0;changed()}
+ // Snapshot playback only. Edits to fixtures and effects survive a comparison.
+ function clearPreview(){
+  comparison=null;
+  if(roomPreview)previewRoom(false)
+ }
+ function restoreMix(){
+  const before=comparison;
+  if(!before)return;
+  comparison=null;mixing=before.mixing;preset=before.preset;
+  manualPower.clear();for(const id of before.manual)manualPower.add(id);
+  clocks.clear();
+  for(const g of show().groups){
+   const timer=before.clocks.get(g.key);
+   if(timer&&count(g))clocks.set(g.key,timer)
+  }
+  previewRoom(false,before.room,before.level)
+ }
+ function returnLight(){restoreMix();changed()}
+ function stop(){clearPreview();manualPower.clear();mixing=false;clocks.clear();acc=0;changed()}
  function solo(g){
+  if(!count(g))return;
+  if(comparison?.key===g.key){returnLight();return}
+  const before=comparison||{mixing,preset,clocks:structuredClone(clocks),manual:new Set(manualPower),room:roomPreview,level:previewLevel};
+  activate();
+  comparison=before;comparison.key=g.key;
+  previewRoom(true);
   manualPower.clear();
   for(const id of clocks.keys())if(id!==g.key)clocks.delete(id);
   startGroup(g);changed()
@@ -257,15 +301,15 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   changed()
  }
  hold.onclick=mini.onclick=toggleActive;
- function runAll(){for(const g of show().groups)startGroup(g,true);changed()}
+ function runAll(){clearPreview();for(const g of show().groups)startGroup(g,true);changed()}
  $('#fxAll').onclick=runAll;
  function tour(){
   const index=shows().findIndex(s=>s.tour);
   if(index<0)return;
   si=index;gi=0;getProject().activeShow=si;runAll()
  }
- $('#fxBlack').onclick=()=>{manualPower.clear();mixing=true;clocks.clear();changed()};
- $('#fxBase').onclick=stop;
+ $('#fxBlack').onclick=()=>{comparison=null;previewRoom(true);manualPower.clear();mixing=true;clocks.clear();changed()};
+ $('#fxBase').onclick=()=>comparison?returnLight():stop();
  play.onclick=()=>{
   if(staticMode(group())){toggleGroup(group());return}
   const c=clock(group());
@@ -301,7 +345,10 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
    name.title=gear.title='Настроить · '+g.name;
    gear.setAttribute('aria-label',gear.title);
    name.onclick=gear.onclick=()=>{const expand=!editing||gi!==i;gi=i;view(expand)};
-   only.title='Только '+g.name;only.setAttribute('aria-label',only.title);
+   const isolated=comparison?.key===g.key;
+   only.setAttribute('aria-pressed',isolated);
+   only.textContent=isolated?'Вернуть':'Только';
+   only.title=isolated?'Вернуть свет после просмотра группы '+g.name:'Только '+g.name;only.setAttribute('aria-label',only.title);
    only.onclick=()=>solo(g)
   })
  }
@@ -355,7 +402,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  function newGroup(newShow){
   save(()=>{
    if(newShow){
-    shows().push({name:'Сценарий '+(shows().length+1),groups:[]});si=shows().length-1;clocks.clear();mixing=false
+    shows().push({name:'Сценарий '+(shows().length+1),groups:[]});si=shows().length-1;clearPreview();clocks.clear();mixing=false
    }
    const gs=show().groups;
    gi=gs.length;gs.push(makeGroup('Группа '+(gi+1),'wave',gi%palettes.length))
@@ -366,7 +413,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  $('#fxAdd').onclick=()=>newGroup(false);
  $('#fxDelete').onclick=()=>{
   if(shows().length<2)return;
-  save(()=>{shows().splice(si,1);si=gi=0;clocks.clear();mixing=false});manage.hidden=true;
+  save(()=>{shows().splice(si,1);si=gi=0;clearPreview();clocks.clear();mixing=false});manage.hidden=true;
   notify('Сценарий удалён',true)
  };
  $('#fxDrop').onclick=()=>{
@@ -557,6 +604,6 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  return {tour,includeNew(d){
   const group=show().groups.find(g=>g.name===names[effectArea(d)]);
   if(group)group.ids.push(uid(d))
- },get radioShow(){return show()},override(d){if(mixing)manualPower.add(d.uid)},get open(){return isOpen()},get picking(){return picking},get playing(){return animated},
+ },get radioShow(){return show()},override(d){if(comparison){clearPreview();transport()}if(mixing)manualPower.add(d.uid)},get open(){return isOpen()},get picking(){return picking},get playing(){return animated},
   invalidate(){if(mixing)force=true},sync,update,inspector,baseColor(d){if(mixing)stop()},replace,pick,tip,done,close,stop}
 }

@@ -64,24 +64,81 @@ function bindNumber(input,read,apply,end=()=>{}){
   }
  }
 }
+// Room light has its own temporary layer during comparison. Preset values stay intact.
+const roomIndex=zones.indexOf('room'),windowsButton=$('#windows');
+const tones={warm:['ffb364','Тёплый'],neutral:['ffe7cf','Нейтральный'],cool:['98caff','Холодный']};
+const lastRoom=scenes.map(scene=>scene[roomIndex][1]||75);
+let roomPreview=null,previewLevel=0;
+const zoneValue=k=>k===roomIndex&&roomPreview?roomPreview:saved[preset][k];
+function previewRoom(off,restore=null,level=0){
+ const base=saved[preset][roomIndex];
+ roomPreview=off?[base[0],0]:restore;previewLevel=level||base[1]||lastRoom[preset];sync()
+}
+function roomLevel(value){
+ const room=zoneValue(roomIndex);
+ if(room[1]&&room[1]!==value){
+  if(roomPreview)previewLevel=room[1];else lastRoom[preset]=room[1]
+ }
+ room[1]=value;sync()
+}
+function previousLevel(){return roomPreview?previewLevel:lastRoom[preset]}
+function switchRoom(){roomLevel(zoneValue(roomIndex)[1]?0:previousLevel())}
+windowsButton.hidden=ownSite;windowsButton.onclick=switchRoom;
+function roomControls(row,compact){
+ row.hidden=ownSite;
+ if(ownSite)return;
+ row.className='roomControls';
+ if(compact){
+  const power=document.createElement('button');
+  power.id='roomPower';power.onclick=switchRoom;row.append(power)
+ }
+ const dim=document.createElement('button');
+ dim.id=compact?'roomDim':'roomDimZone';dim.textContent='15 %';dim.title='Приглушить свет в окнах до 15 %';
+ dim.onclick=()=>roomLevel(zoneValue(roomIndex)[1]===15?(previousLevel()===15?75:previousLevel()):15);
+ row.append(dim);
+ for(const [key,[hex,label]] of Object.entries(tones)){
+  if(compact&&key==='neutral')continue;
+  const btn=document.createElement('button');
+  btn.textContent=label;btn.dataset.tone=key;btn.title=label+' свет в окнах';
+  btn.onclick=()=>{const room=zoneValue(roomIndex);room[0]=hex;roomLevel(room[1]||previousLevel())};
+  row.append(btn)
+ }
+ if(compact)sync()
+}
 zones.forEach((id,k)=>{
  const section=$('section'),b=document.createElement('article');
  b.innerHTML='<div class="zone"><button title="Включить или выключить" aria-label="Питание · '+labels[k]+'">'+$('#off svg').outerHTML+'</button><label for="'+id+'">'+labels[k]+'</label><input type=color aria-label="Цвет · '+labels[k]+'">'+numberBox(id,'Яркость · '+labels[k],0,100,'%')+'</div>';
  const [c,a]=b.querySelectorAll('input'),toggle=b.querySelector('button');
  let prev=75;
- bindNumber(a,()=>saved[preset][k][1],value=>{saved[preset][k][1]=value;sync()});
- c.oninput=()=>{saved[preset][k][0]=c.value.slice(1);sync()};
+ bindNumber(a,()=>zoneValue(k)[1],value=>{if(k===roomIndex)return roomLevel(value);saved[preset][k][1]=value;sync()});
+ c.oninput=()=>{zoneValue(k)[0]=c.value.slice(1);sync()};
  toggle.onclick=()=>{const s=saved[preset][k];if(s[1]){prev=s[1];s[1]=0}else{s[1]=prev}sync()};
+ if(k===roomIndex){
+  b.hidden=ownSite;toggle.onclick=switchRoom;
+  const row=document.createElement('div');roomControls(row,false);b.append(row)
+ }
  section.append(b);
 });
 function sync(){
  dirty=true;
- document.querySelectorAll('article').forEach((b,k)=>{
-  const [hex,value]=saved[preset][k];
+ document.querySelectorAll('aside section article').forEach((b,k)=>{
+  const [hex,value]=zoneValue(k);
   b.querySelector('input').value='#'+hex;
   writeNumber(b.querySelector('.precise'),value);
   b.querySelector('button').style.color=value?'#ffcc68':'#999';
  });
+ const [tone,level]=zoneValue(roomIndex);
+ const power=$('#roomPower');
+ if(power)power.textContent='Окна · '+(level?Math.round(level)+' %':'Выкл');
+ for(const button of [windowsButton,power])if(button){
+  button.setAttribute('aria-pressed',!!level);
+  button.title=level?'Погасить свет в окнах':'Включить свет в окнах';
+  button.style.setProperty('--room','#'+tone)
+ }
+ for(const btn of document.querySelectorAll('.roomControls button[data-tone]')){
+  btn.setAttribute('aria-pressed',!!level&&tone===tones[btn.dataset.tone][0])
+ }
+ for(const id of ['#roomDim','#roomDimZone'])$(id)?.setAttribute('aria-pressed',level===15);
  sceneBtns.forEach((b,k)=>b.classList.toggle('on',k===preset));
 }
 sceneBtns.forEach((b,k)=>b.onclick=()=>{
@@ -89,7 +146,7 @@ sceneBtns.forEach((b,k)=>b.onclick=()=>{
  if(k===3)saved[3]=structuredClone(scenes[3]);
  preset=k;sync()
 });
-$('#restore').onclick=()=>{saved[preset]=structuredClone(scenes[preset]);sync()};
+$('#restore').onclick=()=>{studio?.effects.stop();saved[preset]=structuredClone(scenes[preset]);sync()};
 $('#adjust').onclick=()=>{if(panel.hidden)studio?.dismiss();$('#adjust').classList.toggle('on',panel.hidden);panel.hidden=!panel.hidden};
 $('#close').onclick=()=>$('#adjust').click();sync();
 const app=new pc.Application(canvas,{graphicsDeviceOptions:{powerPreference:'high-performance',antialias:true,alpha:false,preserveDrawingBuffer:true}});
@@ -346,9 +403,10 @@ async function load(){
   const cameraChanged=dirty||moving;
   const blend=1-Math.exp(-dt*8);
   zones.forEach((zone,i)=>{
-   const [hex,intensity]=saved[preset][i],c=current[i];
+   const [hex,intensity]=zoneValue(i),c=current[i];
+   const strength=roomPreview&&zone==='water'?0:intensity;
    for(let j=0;j<3;j++){
-    const want=parseInt(hex.slice(j*2,j*2+2),16)*intensity/25500;
+    const want=parseInt(hex.slice(j*2,j*2+2),16)*strength/25500;
     c[j]+=(want-c[j])*blend;
     if(Math.abs(c[j]-want)>.001)moving=true
    }

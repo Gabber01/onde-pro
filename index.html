@@ -50,7 +50,7 @@ header{top:8px}.brand img{width:79px}nav{top:62px;white-space:nowrap}nav button{
  #restore{padding:3px 0 1px}
 }
 @media(max-height:540px) and (max-width:700px){nav{top:44px}.brand img{height:38px}.control button{padding:6px}}
-</style><link rel="stylesheet" href="studio.css?v=13"><link rel="stylesheet" href="effects.css?v=13"><link rel="stylesheet" href="places.css?v=16"><link rel="stylesheet" href="models.css?v=16"></head>
+</style><link rel="stylesheet" href="studio.css?v=13"><link rel="stylesheet" href="effects.css?v=17"><link rel="stylesheet" href="places.css?v=16"><link rel="stylesheet" href="models.css?v=16"></head>
 <body>
 <canvas id="view" aria-label="Вилла в соснах. Вращайте мышью или пальцем, приближайте колесом или двумя пальцами"></canvas>
 <div class="shade"></div>
@@ -63,12 +63,13 @@ header{top:8px}.brand img{width:79px}nav{top:62px;white-space:nowrap}nav button{
 <div class="rail glass"><button id="plus" aria-label="Приблизить"><svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg></button><button id="minus" aria-label="Отдалить"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg></button></div>
 <footer><div class="hint">Наведите на светильник для просмотра · Потяните, чтобы переместить</div>
 <div id="scenes" class="glass"><button class="on"><i></i>Вечер</button><button><i class="moon"></i>Луна</button><button><i class="party"></i>Праздник</button><button id="off" aria-label="Без света"><svg viewBox="0 0 24 24"><path d="M12 3v9M7 6a9 9 0 1 0 10 0"/></svg><span>Без света</span></button><div class="sep"></div>
+<button id="windows" aria-label="Свет в окнах"><svg viewBox="0 0 24 24"><path d="M4 20V4h16v16zM12 4v16M4 11h16M2 20h20"/></svg><span>Окна</span></button>
 <button id="adjust" aria-label="Настроить свет"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg><span>Настроить свет</span></button></div></footer>
 <aside hidden><div><h2>Зоны освещения</h2><button id="close" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div><section></section><button id="restore">Вернуть настройки сцены</button></aside>
 <div id="loading"><img src="logo.svg" alt="OndeLight"><div class="loadBox"><div class="r"><strong id="stage" role="status">Готовим виллу</strong><b id="pct">0%</b></div>
 <progress id="bar" aria-label="Загрузка файлов сцены" value="0" max="100"></progress>
 <div class="r"><span id="downloaded">Получаем данные</span><span id="elapsed"></span></div><p id="estimate">Подключаемся к серверу…</p>
 <button id="retry" hidden onclick="location.reload()">Загрузить заново</button></div></div>
-<script src="models.js?v=16"></script><script src="locations.js?v=13"></script><script src="places.js?v=16"></script><script src="load.js?v=16" onerror="document.getElementById('stage').textContent='Не удалось подключиться';document.getElementById('retry').hidden=false"></script>
-<script src="pc.js"></script><script src="effects.js?v=16"></script><script src="radio.js?v=16"></script><script src="studio.js?v=16"></script><script src="viewer.js?v=16"></script>
+<script src="models.js?v=17"></script><script src="locations.js?v=13"></script><script src="places.js?v=17"></script><script src="load.js?v=16" onerror="document.getElementById('stage').textContent='Не удалось подключиться';document.getElementById('retry').hidden=false"></script>
+<script src="pc.js"></script><script src="effects.js?v=17"></script><script src="radio.js?v=16"></script><script src="studio.js?v=17"></script><script src="viewer.js?v=17"></script>
 </body></html>

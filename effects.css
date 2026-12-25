@@ -223,3 +223,47 @@ body button{border-radius:5px!important}
 #fxMotion button{padding:3px 1px;min-height:29px;font-size:12px;border:1px solid #ffffff20;color:#ddd}
 #fxBox.editing #fxRows{max-height:clamp(72px,calc(100dvh - 656px),212px)}
 @media(max-width:760px){#fxBox.editing #fxRows{max-height:none}}
+
+/* Keep window controls accessible while the scenario mixer replaces the footer. */
+#scenes #windows{border:1px solid #ffffff30;padding:12px 15px;color:#c2c9d2}
+#windows[aria-pressed=true] svg{fill:var(--room);stroke:#292324;stroke-width:1.4}
+#scenes #windows[aria-pressed=true]{color:var(--room);background:#ffffff0c}
+.roomControls{display:flex;align-items:center;gap:4px;padding:4px 0}
+.roomControls button,#fxBox .roomControls button{font-size:12px;padding:5px 6px;min-height:29px;background:#ffffff0e;flex:auto;white-space:nowrap}
+.roomControls button:hover,#fxBox .roomControls button:hover{background:#ffffff26}
+.roomControls button[aria-pressed=true],#fxBox .roomControls button[aria-pressed=true]{background:#ffcc681c;color:#ffd680;box-shadow:inset 0 0 0 1px #ffcc6870}
+.roomControls [data-tone=cool][aria-pressed=true],#fxBox .roomControls [data-tone=cool][aria-pressed=true]{background:#91bfff20;color:#bddcff;box-shadow:inset 0 0 0 1px #91bfffa0}
+#fxBox #roomPower{min-width:96px;font-weight:600}
+#fxBox #roomPower[aria-pressed=true]{color:var(--room);background:transparent;box-shadow:none}
+#fxBox .fxOnly[aria-pressed=true],#fxBox #fxSolo[aria-pressed=true],#compareBar button{color:#191610;background:#ffcd69;font-weight:600}
+#fxSummary,#compareBar span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fxBox .fxStatus button,#compareBar button{flex:none}
+#compareBar{gap:16px;padding:5px 5px 5px 14px;max-width:95vw;font-size:14px}
+#compareBar button{padding:9px 12px;font-size:13px}
+footer:has(#compareBar:not([hidden])) .hint{display:none}
+@media(max-width:910px){
+ #scenes button{padding-inline:12px}
+}
+@media(max-width:760px){
+ #scenes #windows{padding:10px 8px}
+ #windows span{display:none}
+ #scenes button{padding-inline:8px}
+}
+@media(max-width:360px){
+ #scenes button,#scenes #windows{padding-inline:5px}
+ #fxBox .roomControls button,.roomControls button{padding-inline:4px;font-size:11px}
+}
+
+body:has(aside:not([hidden])) #compareBar{display:none}
+aside{max-height:calc(100dvh - 175px);overflow:auto;scrollbar-width:thin}
+aside .roomControls button{padding-inline:4px}
+@media(max-width:760px){
+ aside section{display:block}
+ aside .zone{font-size:13px;gap:9px;margin:6px 0}
+ aside .zone button{width:26px;height:26px}
+ aside .zone input[type=color]{width:22px;height:22px}
+ aside .roomControls button{min-height:34px}
+}
+@media(max-height:540px){
+ aside{max-height:calc(100dvh - 132px)}
+}
