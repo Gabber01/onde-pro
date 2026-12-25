@@ -18,7 +18,7 @@ const basinLabel=parkSite?'Водоём':'Бассейн';
  const menu=document.createElement('div');menu.id='places';menu.hidden=true;
  menu.innerHTML='<strong>Выбор объекта</strong>';
  for(const [id,item] of Object.entries(sites)){
-  const a=document.createElement('a');a.href='?v=11&scene='+id;
+  const a=document.createElement('a');a.href='?v=12&scene='+id;
   if(id===placeId){a.setAttribute('aria-current','page');a.onclick=e=>{e.preventDefault();toggle(false)}}
   a.innerHTML='<b>'+item.name+'</b><small>'+item.desc+'</small>';menu.append(a)
  }

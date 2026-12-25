@@ -18,6 +18,16 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   groups.forEach((g,i)=>g.axis=alongZ(i)?'z':'x');groups[1].period=15;groups[2].period=6;groups[3].period=7;groups[4].period=11;
   return {name:'Вечерняя волна',groups}
  }
+ function parkWalk(){
+  const {groups}=example();
+  Object.assign(groups[0],{mode:'solid',colors:['#ffd497','#ffa565'],level:68});
+  Object.assign(groups[1],{mode:'fade',colors:['#ffbd82','#d9b4ff','#84e7ff'],period:18,level:78});
+  Object.assign(groups[2],{mode:'solid',colors:['#ffe5ab','#9acc9b'],level:76});
+  Object.assign(groups[3],{mode:'gradient',colors:['#ffbf58','#e83c87','#5444ff','#13e8ff'],period:6,reverse:true,bounce:true});
+  Object.assign(groups[4],{mode:'gradient',colors:['#72fff4','#304aff','#8254ff'],period:8});
+  Object.assign(groups[5],{mode:'gradient',colors:['#67f5ff','#5348ff','#ff9f60'],period:4,bounce:true});
+  return {name:'Прогулка по парку',tour:true,groups}
+ }
  let si=0,gi=0,picking=false,editing=false,mixing=false,acc=0,reflect=0,force=false;
  let onlySelected=false,animated=false;
  const clocks=new Map();
@@ -33,6 +43,11 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   const p=getProject();
   items().forEach(uid);
   if(!p.shows?.length)p.shows=[example()];
+  if(parkSite&&!p.hasTour){
+   p.hasTour=true;
+   p.shows.push(parkWalk());
+   if(p.activeShow==null)p.activeShow=p.shows.length-1
+  }
   for(const s of p.shows)for(const g of s.groups){
    g.key??=key();
    // Recognize the original zone order saved before the direction selector existed.
@@ -85,8 +100,17 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
    const d=Math.abs(p*n-rank);
    gain*=.025+.975*Math.exp(-1.9*Math.min(d,n-d)**2)
   }else if(g.mode==='gradient'){
-   // A continuous band moves from the first to the last lamp, wrapping seamlessly.
-   k=g.fixed?rank/Math.max(1,n-1)*(colors.length-1):(1+rank/n-p)*colors.length
+   // Move a bright crest as well as the hue so a monochrome beam still travels.
+   if(g.fixed)k=rank/Math.max(1,n-1)*(colors.length-1);
+   else if(g.bounce&&n>1){
+    const head=.5-.5*Math.cos(p*2*Math.PI),delta=rank/(n-1)-head;
+    k=(1+delta*(n-1)/n)*colors.length;
+    gain*=.23+.77*Math.exp(-12*delta*delta)
+   }else{
+    const phase=rank/n-p;
+    k=(1+phase)*colors.length;
+    gain*=.25+.75*(.5+.5*Math.cos(phase*2*Math.PI))**2
+   }
   }else if(g.mode==='wave'||g.mode==='fade')k=p*colors.length;
   const index=Math.floor(k),a=colors[index%colors.length],b=colors[(index+1)%colors.length];
   let t=k-index;t=t*t*(3-2*t);
@@ -147,10 +171,13 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
     </div>
     <div id="fxTrack"><div id="fxPosition"></div></div>
     <div id="fxModes"></div>
+    <div id="fxMotion" role="group" aria-label="Движение градиента">
+     <button data-flow="loop">По кругу</button><button data-flow="bounce">Туда и обратно</button><button data-flow="fixed">Статично</button>
+    </div>
     <div id="fxOrder" class="fxLine"><label for="fxAxis">Направление</label><select id="fxAxis">
      <option value="ids">По порядку выбора</option><option value="-ids">Обратно по списку</option>
      <option value="x">Слева направо →</option><option value="-x">Справа налево ←</option>
-     <option value="z">От дома к саду</option><option value="-z">Из сада к дому</option>
+     <option value="z">${parkSite?"От павильона к реке":"От дома к саду"}</option><option value="-z">${parkSite?"От реки к павильону":"Из сада к дому"}</option>
     </select></div>
     <div id="fxStrip" aria-label="Цвет каждого прибора"></div>
     <div class="fxPalette"><label class="fxSwitch"><input type="checkbox" id="fxFixed"><span id="fxFixedText"></span></label><div id="fxColors"></div></div>
@@ -171,6 +198,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   </div>`;
  const modesBox=$('#fxModes'),list=$('#fxList'),scroll=box.querySelector('.fxScroll');
  const controls=$('#fxControls'),picker=$('#fxPicker'),manage=$('#fxManage');
+ if(parkSite)box.classList.add('right');
  const play=$('#fxPlay'),chooseShow=$('#fxShow');
  const mixer=$('#fxMixer'),rows=$('#fxRows'),hold=$('#fxHold');
  const stopIcon=icon('M6 6h12v12H6z');
@@ -226,7 +254,13 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   changed()
  }
  hold.onclick=mini.onclick=toggleActive;
- $('#fxAll').onclick=()=>{for(const g of show().groups)startGroup(g,true);changed()};
+ function runAll(){for(const g of show().groups)startGroup(g,true);changed()}
+ $('#fxAll').onclick=runAll;
+ function tour(){
+  const index=shows().findIndex(s=>s.tour);
+  if(index<0)return;
+  si=index;gi=0;getProject().activeShow=si;runAll()
+ }
  $('#fxBlack').onclick=()=>{mixing=true;clocks.clear();changed()};
  $('#fxBase').onclick=stop;
  play.onclick=()=>{
@@ -336,7 +370,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   save(()=>{
    const gs=show().groups;gs.splice(gi,1);gi=0;
    if(!gs.length)gs.push(makeGroup('Группа 1'))
-  });view(false);notify('Группа удалена, приборы остались на вилле',true)
+  });view(false);notify('Группа удалена, приборы остались на объекте',true)
  };
  function members(){
   editing=true;picking=true;onlySelected=false;scroll.scrollTop=0;hideCard();draw()
@@ -398,7 +432,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   let msg='';
   if(!members.length)msg='Выберите приборы на объекте или в списке.';
   else if(!members.some(d=>d.on&&d.level>0&&saved[preset][zoneOf(d)][1]>0))msg='Приборы или их зоны выключены.';
-  else if(g.mode==='gradient')msg=g.fixed?'Цвета закреплены за приборами.':'Цвета плавно движутся вдоль группы. Цикл задаёт время одного прохода.';
+  else if(g.mode==='gradient')msg=g.fixed?'Цвета закреплены за приборами.':members.length===1?'Один прибор меняет цвет и яркость.':g.bounce?'За один цикл свет проходит группу и возвращается.':'За один цикл свет проходит всю группу.';
   else if(g.mode==='breath')msg=g.oneColor?'Свет плавно гаснет и разгорается.':'Один цикл — один вдох. На спаде цвет меняется на следующий.';
   else if(g.mode==='solid')msg='Постоянная яркость и цвет.';
   else if(g.mode==='wave')msg='Шаг задаёт задержку между соседними приборами.';
@@ -411,7 +445,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  const staticMode=g=>g.mode==='solid'||g.mode==='gradient'&&g.fixed;
  for(const [key,label] of Object.entries(modes)){
   const b=document.createElement('button');b.textContent=label;b.dataset.mode=key;
-  b.onclick=()=>{save(()=>{group().mode=key});if(count(group())){startGroup(group(),true);changed()}};
+  b.onclick=()=>{save(()=>{group().mode=key;if(key==='gradient')group().fixed=false});if(count(group())){startGroup(group(),true);changed()}};
   modesBox.append(b)
  }
  function editValue(input,prop){
@@ -425,7 +459,13 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   const v=e.target.value;
   save(()=>{group().axis=v.replace('-','');group().reverse=v.startsWith('-')});preview()
  };
- $('#fxFixed').onchange=e=>{save(()=>group()[group().mode==='breath'?'oneColor':'fixed']=e.target.checked);preview()};
+ $('#fxFixed').onchange=e=>{save(()=>group().oneColor=e.target.checked);preview()};
+ const flow=$('#fxMotion');
+ for(const b of flow.children)b.onclick=()=>{
+  const g=group();
+  save(()=>{g.fixed=b.dataset.flow==='fixed';g.bounce=b.dataset.flow==='bounce'});
+  if(count(g)){startGroup(g,true);changed()}
+ };
  const strip=$('#fxStrip'),stripColor=new Float32Array(3);
  let chips=[];
  function makeStrip(g){
@@ -455,9 +495,11 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
   });
   $('#fxOrder').hidden=!['wave','gradient','chase'].includes(mode);
   $('#fxAxis').value=(g.reverse?'-':'')+(g.axis||'ids');
-  $('#fxFixed').parentElement.hidden=mode!=='breath'&&mode!=='gradient';
-  $('#fxFixed').checked=!!(mode==='breath'?g.oneColor:g.fixed);
-  $('#fxFixedText').textContent=mode==='breath'?'Один цвет':'Без движения';
+  flow.hidden=mode!=='gradient';
+  for(const b of flow.children)b.setAttribute('aria-pressed',b.dataset.flow===(g.fixed?'fixed':g.bounce?'bounce':'loop'));
+  $('#fxFixed').parentElement.hidden=mode!=='breath';
+  $('#fxFixed').checked=!!g.oneColor;
+  $('#fxFixedText').textContent='Один цвет';
   makeStrip(g);
   for(const b of modesBox.children)b.setAttribute('aria-pressed',b.dataset.mode===mode);
   $('#fxGap').closest('label').hidden=mode!=='wave';
@@ -509,6 +551,6 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
    const i=g.ids.indexOf(old.uid);if(i!==-1)g.ids[i]=uid(next)
   }
  }
- return {get open(){return isOpen()},get picking(){return picking},get playing(){return animated},
+ return {tour,get open(){return isOpen()},get picking(){return picking},get playing(){return animated},
   invalidate(){if(mixing)force=true},sync,update,inspector,baseColor(d){if(mixing)stop()},replace,pick,tip,done,close,stop}
 }

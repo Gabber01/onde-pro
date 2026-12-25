@@ -152,6 +152,14 @@ void main(){
   ambient=vec3(.31,.415,.50)*(.47+.45*n.y+.37*key);
  }
  if(m==9||m==10)base*=1.32;
+#if SITE == 3
+ if(m==11&&D.x>.05){
+  vec3 petal=D.x<.33?vec3(.69,.43,1.):D.x<.67?vec3(1.,.82,.52):vec3(.97,.52,.63);
+  base=petal*(.65+.58*D.y)*(.55+.58*D.w);
+  ambient+=vec3(.17,.136,.19);
+ }
+ if(m==9&&D.w>.92&&y<2.8)base*=vec3(.86,.88,.91);
+#endif
  if(m==7)base=vec3(.29,.291,.304)*(.82+grain*.33);
  if(m==0||m==3)base=mix(base,vec3(.88,.835,.763),.29);
  if(m==3||m==14){

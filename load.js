@@ -54,7 +54,7 @@ const boot=(()=>{
   setTimeout(()=>ui.hidden=true,480)
  }
  async function read(name){
-  const response=await fetch(name,{signal:controller.signal});
+  const response=await fetch(name.endsWith(".mesh")?name+"?v=12":name,{signal:controller.signal});
   if(!response.ok)throw Error(name);
   const reader=response.body.getReader(),parts=[];
   for(;;){

@@ -219,3 +219,7 @@ body button{border-radius:5px!important}
  .fxPalette{margin:4px 0}
  #fxBox.editing #fxFields .entry{margin-top:2px}
 }
+#fxMotion{display:grid;grid-template-columns:1fr 1.35fr 1fr;margin-top:7px;gap:3px}
+#fxMotion button{padding:3px 1px;min-height:29px;font-size:12px;border:1px solid #ffffff20;color:#ddd}
+#fxBox.editing #fxRows{max-height:clamp(72px,calc(100dvh - 656px),212px)}
+@media(max-width:760px){#fxBox.editing #fxRows{max-height:none}}

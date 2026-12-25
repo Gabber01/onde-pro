@@ -233,7 +233,7 @@ document.onkeydown=e=>{if(e.key==='Escape'&&!panel.hidden)$('#close').click();if
 if(innerWidth<760||matchMedia('(pointer:coarse)').matches)$('.hint').textContent='Коснитесь прибора для настройки · Двумя пальцами меняйте масштаб';
 async function load(){
  const [model,ao,source,forest,atlas,lawn]=await Promise.all([
- customSite?loadPlaceMesh():unpack('villa-v4.bin',39775456),customSite?new Uint8Array(512*512).fill(255):unpack('ground.bin',262144),fetch('house.frag?v=11').then(r=>r.text()),tex(customSite?placeId+'.jpg':'forest4k.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
+ customSite?loadPlaceMesh():unpack('villa-v4.bin',39775456),customSite?new Uint8Array(512*512).fill(255):unpack('ground.bin',262144),fetch('house.frag?v=12').then(r=>r.text()),tex(customSite?placeId+'.jpg':'forest4k.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
  const code=(customSite?'#define SITE '+({coast:1,gallery:2,park:3})[placeId]+'\n':'')+source;
  const [n,count]=new Uint32Array(model,0,2);
  const pixels=new pc.Texture(device,{width:512,height:512,format:pc.PIXELFORMAT_R8,mipmaps:true});
@@ -331,6 +331,7 @@ async function load(){
   if(fxFrame||dirty||moving||(customSite||visible.z>0&&visible.x>-180&&visible.y<innerHeight+200&&visible.x<innerWidth+180) && Math.floor(elapsed*24)!==Math.floor((elapsed-dt)*24))app.renderNextFrame=true;
   dirty=moving;
  });
+ if(parkSite&&new URLSearchParams(location.search).get('show')==='walk')studio.effects.tour();
  app.once('postrender',boot.done);
  app.start()
 }

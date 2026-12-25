@@ -285,6 +285,18 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   const old=JSON.parse(localStorage.getItem(key)||(customSite?null:localStorage.getItem('onde.villa.layout.v1')));
   if(old&&typeof old.base==='boolean'&&Array.isArray(old.items)&&old.items.filter(d=>!isHome(d)).length<=limit&&old.items.length<=76&&old.items.every(d=>catalog.has(d.id)&&[d.p,d.n].every(a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite))&&[d.angle,d.tilt,d.beam,d.level].every(Number.isFinite)&&(!d.color||/^#[a-f0-9]{6}$/i.test(d.color)))){
    if(!localStorage.getItem(key))old.items.push(...defaults());
+   // Match the exact fixture and its historical position, preserving any moved lights.
+   const anchors=parkSite?{
+    38:[-7.56,1.3217,2.31],40:[13.44,.6863,8.31],
+    7:[-1.9941,1.0477,2.87],9:[-1.5818,1.1517,5.862],11:[-3.3805,1.8516,8.854],
+    13:[-5.8459,2.0308,11.846],15:[-6.8612,1.2418,14.838]
+   }:placeId==='gallery'?{41:[11.47,.72,4.14]}:{};
+   for(const d of old.items){
+    const prev=anchors[d.home];
+    if(!prev||!isHome(d)||d.id!==initial(d.home).id)continue;
+    const [x,y,z]=prev,offset=originals[d.home][0]===2?.22:.60;
+    if(Math.abs(d.p[0]-x)<.0001&&Math.abs(d.p[2]-z)<.0001&&Math.abs(d.p[1]+offset-y)<.0001)d.p=initial(d.home).p
+   }
    project=old
   }
  }catch{}
