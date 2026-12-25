@@ -3,7 +3,19 @@ async function unpack(path,size){
  const r=await boot.blob(path);
  const data=await new Response(r.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
  if(data.byteLength!==size)throw Error('Повторите загрузку страницы');
- return data;
+ if(path!=='villa-v4.bin')return data;
+ const [n,k]=new Uint32Array(data,0,2);
+ if(8+28*n+4*k!==size)throw Error('Ошибка загрузки модели');
+ const packed=new Uint8Array(data),raw=new Uint8Array(size);
+ raw.set(packed.subarray(0,8));
+ let cursor=8;
+ for(const [start,count,stride] of [[8,n,12],[8+12*n,n,16],[8+28*n,k,4]]){
+  for(let j=0;j<stride;j++){
+   let dst=start+j;
+   for(let i=0;i<count;i++,dst+=stride)raw[dst]=packed[cursor++]
+  }
+ }
+ return raw.buffer;
 }
 'use strict';
 const $=q=>document.querySelector(q), canvas=$('#view'),panel=$('aside');
@@ -45,7 +57,7 @@ sceneBtns.forEach((b,k)=>b.onclick=()=>{
 $('#restore').onclick=()=>{saved[preset]=structuredClone(scenes[preset]);sync()};
 $('#adjust').onclick=()=>{if(panel.hidden)studio?.dismiss();$('#adjust').classList.toggle('on',panel.hidden);panel.hidden=!panel.hidden};
 $('#close').onclick=()=>$('#adjust').click();sync();
-const app=new pc.Application(canvas,{graphicsDeviceOptions:{antialias:true,alpha:false,preserveDrawingBuffer:true}});
+const app=new pc.Application(canvas,{graphicsDeviceOptions:{powerPreference:'high-performance',antialias:true,alpha:false,preserveDrawingBuffer:true}});
 const device=app.graphicsDevice;
 app.autoRender=false;
 const vertexGLSL=`
@@ -182,7 +194,7 @@ document.onkeydown=e=>{if(e.key==='Escape'&&!panel.hidden)$('#close').click();if
 if(innerWidth<760||matchMedia('(pointer:coarse)').matches)$('.hint').textContent='Коснитесь прибора для настройки · Двумя пальцами меняйте масштаб';
 async function load(){
  const [model,ao,code,forest,atlas,lawn]=await Promise.all([
- unpack('villa.bin',39775456),unpack('ground.bin',262144),fetch('house.frag?v=3').then(r=>r.text()),tex('forest.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
+ unpack('villa-v4.bin',39775456),unpack('ground.bin',262144),fetch('house.frag?v=3').then(r=>r.text()),tex('forest4k.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
  const [n,count]=new Uint32Array(model,0,2);
  const pixels=new pc.Texture(device,{width:512,height:512,format:pc.PIXELFORMAT_R8,mipmaps:true});
  pixels.lock().set(new Uint8Array(ao));pixels.unlock();
@@ -215,10 +227,12 @@ async function load(){
  app.on('update',dt=>{
   elapsed+=dt;
   if(spin){goal[0]+=dt*.151;dirty=true}
-  const motion=1-Math.exp(-dt*(touches.size?27:active>=0?2.3:12));
+  // Drag follows the pointer directly. Smooth only preset travel and wheel zoom.
+  const motion=touches.size?1:1-Math.exp(-dt*(active>=0?6.8:21));
   let moving=false;
   for(let i=0;i<6;i++){
-   state[i]+=(goal[i]-state[i])*motion;
+   if(Math.abs(goal[i]-state[i])<.0002)state[i]=goal[i];
+   else state[i]+=(goal[i]-state[i])*motion;
    if(Math.abs(state[i]-goal[i])>.0002)moving=true;
   }
   const [az,el,r0,x0,y,z0]=state,cs=Math.cos(az),sn=Math.sin(az);
@@ -233,6 +247,7 @@ async function load(){
   const lookY=y-2*r*raised*Math.tan(cam.camera.fov*Math.PI/360);
   cam.setPosition(a,h,b);cam.lookAt(x,lookY,z);
   mirror.setPosition(a,.184-h,b);mirror.lookAt(x,.184-lookY,z);
+  const cameraChanged=dirty||moving;
   const blend=1-Math.exp(-dt*8);
   zones.forEach((zone,i)=>{
    const [hex,intensity]=saved[preset][i],c=current[i];
@@ -243,10 +258,13 @@ async function load(){
    }
    house.setParameter(zone,c)
   });
-  studio.tick();
+  studio.tick(cameraChanged);
+  // Water ripples only alter UVs. Reuse the pool reflection until the camera or lighting changes.
+  const refreshMirror=dirty||moving;
+  if(mirror.camera.enabled!==refreshMirror)mirror.camera.enabled=refreshMirror;
   pool.setParameter('pixels',[device.width,device.height]);pool.setParameter('seconds',elapsed);
   const visible=cam.camera.worldToScreen(new pc.Vec3(5.9,.1,8));
-  if(dirty||moving||visible.z>0&&visible.x>-180&&visible.y<innerHeight+200&&visible.x<innerWidth+180 && Math.floor(elapsed*30)!==Math.floor((elapsed-dt)*30))app.renderNextFrame=true;
+  if(dirty||moving||visible.z>0&&visible.x>-180&&visible.y<innerHeight+200&&visible.x<innerWidth+180 && Math.floor(elapsed*24)!==Math.floor((elapsed-dt)*24))app.renderNextFrame=true;
   dirty=moving;
  });
  app.once('postrender',boot.done);

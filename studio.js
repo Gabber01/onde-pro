@@ -10,23 +10,56 @@ function sitePicker(pos,props,indices){
   const e1=new pc.Vec3(...pos.subarray(b*3,b*3+3)).sub(start);
   const e2=new pc.Vec3(...pos.subarray(c*3,c*3+3)).sub(start);
   const n=new pc.Vec3().cross(e1,e2).normalize();
-  surfaces.push({start,e1,e2,n,m})
+  surfaces.push({start,e1,e2,n,m,order:i})
  }
- const s=new pc.Vec3(),h=new pc.Vec3(),q=new pc.Vec3();
- return (x,y,includeGarden=false)=>{
-  const eye=cam.getPosition(),dir=cam.camera.screenToWorld(x,y,1).sub(eye).normalize();
-  let near=Infinity,face;
-  for(const f of surfaces){
-   h.cross(dir,f.e2);
-   const det=f.e1.dot(h);
-   if(Math.abs(det)<1e-7)continue;
-   s.sub2(eye,f.start);
-   const u=s.dot(h)/det;if(u<0||u>1)continue;
-   q.cross(s,f.e1);
-   const v=dir.dot(q)/det;if(v<0||v+u>1)continue;
-   const t=f.e2.dot(q)/det;
-   if(t>.05&&t<near){near=t;face=f}
+ // Build one tree for both placement and line-of-sight tests. Keep the exact
+ // triangles at the leaves so openings, narrow frames and ledges still work.
+ function partition(faces){
+  let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+  for(const {start:p,e1:u,e2:v} of faces){
+   x0=Math.min(x0,p.x,p.x+u.x,p.x+v.x);x1=Math.max(x1,p.x,p.x+u.x,p.x+v.x);
+   y0=Math.min(y0,p.y,p.y+u.y,p.y+v.y);y1=Math.max(y1,p.y,p.y+u.y,p.y+v.y);
+   z0=Math.min(z0,p.z,p.z+u.z,p.z+v.z);z1=Math.max(z1,p.z,p.z+u.z,p.z+v.z)
   }
+  const node={x0:x0-1e-6,y0:y0-1e-6,z0:z0-1e-6,x1:x1+1e-6,y1:y1+1e-6,z1:z1+1e-6};
+  if(faces.length<=10){node.faces=faces;return node}
+  const max=Math.max(x1-x0,y1-y0,z1-z0),axis=x1-x0===max?'x':y1-y0===max?'y':'z';
+  const mid=faces.length>>1;
+  for(const f of faces)f.key=3*f.start[axis]+f.e1[axis]+f.e2[axis];
+  faces.sort((a,b)=>a.key-b.key);
+  node.left=partition(faces.slice(0,mid));node.right=partition(faces.slice(mid));return node
+ }
+ const root=partition(surfaces);
+ const s=new pc.Vec3(),h=new pc.Vec3(),q=new pc.Vec3(),stack=[];
+ return (x,y,includeGarden=false,ray=null,limit=Infinity)=>{
+  const eye=cam.getPosition(),dir=ray||cam.camera.screenToWorld(x,y,1).sub(eye).normalize();
+  const ix=1/(dir.x||1e-30),iy=1/(dir.y||1e-30),iz=1/(dir.z||1e-30);
+  let near=limit,face;
+  stack.length=0;stack.push(root);
+  while(stack.length){
+   const b=stack.pop();
+   const a0=(b.x0-eye.x)*ix,a1=(b.x1-eye.x)*ix;
+   const b0=(b.y0-eye.y)*iy,b1=(b.y1-eye.y)*iy;
+   const c0=(b.z0-eye.z)*iz,c1=(b.z1-eye.z)*iz;
+   if(Math.max(.05,Math.min(a0,a1),Math.min(b0,b1),Math.min(c0,c1))>
+      Math.min(near,Math.max(a0,a1),Math.max(b0,b1),Math.max(c0,c1)))continue;
+   if(!b.faces){stack.push(b.left,b.right);continue}
+   for(const f of b.faces){
+    h.cross(dir,f.e2);
+    const det=f.e1.dot(h);
+    if(Math.abs(det)<1e-7)continue;
+    s.sub2(eye,f.start);
+    const u=s.dot(h)/det;if(u<0||u>1)continue;
+    q.cross(s,f.e1);
+    const v=dir.dot(q)/det;if(v<0||v+u>1)continue;
+    const t=f.e2.dot(q)/det;
+    if(t>.05&&(t<near||(!ray&&t===near&&face&&f.order<face.order))){
+     if(ray)return true;
+     near=t;face=f
+    }
+   }
+  }
+  if(ray)return false;
   if(includeGarden){
    // Aiming is a single click, so test the actual foliage instead of proxy spheres.
    const a=new pc.Vec3(),b=new pc.Vec3(),c=new pc.Vec3();
@@ -326,38 +359,54 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   t.onclick=e=>{if(e.detail===0)inspect(num)};
   return t
  }
- function tick(){
+ let projected=null,point=new pc.Vec3(),ray=new pc.Vec3(),screen=new pc.Vec3();
+ const positions=[];
+ function tick(cameraChanged=true){
+  if(pendingProbe){
+   const next=pendingProbe;pendingProbe=null;
+   if(next.draft===draft)probe(next.x,next.y)
+  }
   const settings=preset+'-'+JSON.stringify(saved[preset]);
   if(lastSettings!==settings){lastSettings=settings;rebuild();if(selection>=0&&!editor.hidden)updateFields()}
-  const eye=cam.getPosition();
+  const changed=projected!==visualList;
+  if(!changed&&!cameraChanged)return;
+  projected=visualList;
+  const eye=cam.getPosition(),forward=cam.forward,width=innerWidth,height=innerHeight;
   while(tags.childElementCount<visualList.length)tags.append(marker(tags.childElementCount));
   while(tags.childElementCount>visualList.length)tags.lastChild.remove();
+  // Project the whole set before touching DOM styles. Avoid forcing a layout per lamp.
   visualList.forEach((d,i)=>{
-   const tag=tags.children[i];
-   if(!project.base&&isHome(d)){tag.hidden=true;return}
-   const p=new pc.Vec3(...d.center);
-   const screen=cam.camera.worldToScreen(p);
-   const delta=eye.clone().sub(p),normal=new pc.Vec3(...d.n);
-   const ghost=d===preview;
-   const hide=(!project.base&&isHome(d))||delta.dot(normal)<0||screen.x<0||screen.y<0||screen.x>innerWidth||screen.y>innerHeight||cam.forward.dot(delta)>0;
-   tag.hidden=hide;
-   if(hide)return;
-   if(!ghost && (tag.sx!==screen.x||tag.sy!==screen.y)){
-    tag.sx=screen.x;tag.sy=screen.y;
-    const obstruction=pick(screen.x,screen.y);
-    tag.occluded=obstruction&&obstruction.near+.16<delta.length();
+   const xy=positions[i]??={};xy.hide=true;
+   if(!project.base&&isHome(d))return;
+   point.set(...d.center);ray.sub2(point,eye);
+   if(ray.dot(forward)<=0||ray.x*d.n[0]+ray.y*d.n[1]+ray.z*d.n[2]>0)return;
+   cam.camera.worldToScreen(point,screen);
+   if(screen.x<0||screen.y<0||screen.x>width||screen.y>height)return;
+   const length=ray.length();
+   if(d!==preview&&length>.16&&pick(0,0,false,ray.mulScalar(1/length),length-.16))return;
+   xy.hide=false;xy.x=screen.x;xy.y=screen.y
+  });
+  let hoverIndex=-1;
+  visualList.forEach((d,i)=>{
+   const tag=tags.children[i],xy=positions[i],ghost=d===preview;
+   if(tag.hidden!==xy.hide)tag.hidden=xy.hide;
+   if(xy.hide){tag.item=null;return}
+   if(tag.sx!==xy.x||tag.sy!==xy.y){
+    tag.sx=xy.x;tag.sy=xy.y;
+    tag.style.transform='translate3d('+xy.x+'px,'+xy.y+'px,0) translate(-50%,-50%)'
    }
-   if(!ghost&&tag.occluded){tag.hidden=true;return}
-   tag.style.transform='translate3d('+screen.x+'px,'+screen.y+'px,0) translate(-50%,-50%)';
-   tag.classList.toggle('preview',ghost);tag.classList.toggle('current',selection===i);
-   const no=ghost?'+':String(displayNo(d));
-   if(tag.textContent!==no)tag.textContent=no;
-   const name=lampName(d);
-   if(tag.getAttribute('aria-label')!==name)tag.setAttribute('aria-label',name);
-   tag.classList.toggle('mine',!isHome(d));
-   tag.classList.toggle('dim',!d.on);
-   if(tag.matches(':hover')&& !caption.hidden)hover(tag,i)
-  })
+   if(changed||tag.item!==d){
+    tag.item=d;
+    tag.classList.toggle('preview',ghost);tag.classList.toggle('current',selection===i);
+    const no=ghost?'+':String(displayNo(d));
+    if(tag.textContent!==no)tag.textContent=no;
+    const name=lampName(d);
+    if(tag.getAttribute('aria-label')!==name)tag.setAttribute('aria-label',name);
+    tag.classList.toggle('mine',!isHome(d));tag.classList.toggle('dim',!d.on)
+   }
+   if(!caption.hidden&&tag.matches(':hover'))hoverIndex=i
+  });
+  if(hoverIndex>=0)hover(tags.children[hoverIndex],hoverIndex)
  }
  function render(){
   $('#total').textContent=items().filter(d=>project.base||!isHome(d)).length;
@@ -369,6 +418,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   rebuild();tick();for(const t of tags.children)t.classList.remove('located')
  }
  function dismiss(){
+  pendingProbe=null;
   replaceId=-1;$('#installed').classList.remove('active');aiming=false;selection=-1;moveId=-1;draft=preview=null;
   drawer.hidden=editor.hidden=placing.hidden=true;$('#catalog').classList.remove('on');
   tags.classList.remove('placing');canvas.classList.remove('cross');$('#notice').hidden=true;
@@ -604,6 +654,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  }
  $('#placing button').onclick=dismiss;
  function probe(x,y,commit=false){
+  pendingProbe=null;
   if(!draft)return;
   if(aiming&&!commit)return;
   const card=tune(draft);
@@ -650,7 +701,8 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    if(saved[preset][zoneOf(install,card)][1]===0)notify('Эта зона выключена в настройках света')
   }else rebuild()
  }
- let drag=null;
+ let drag=null,pendingProbe=null;
+ function queueProbe(e){pendingProbe={x:e.clientX,y:e.clientY,draft}}
  function beginDrag(e,ref,btn,isNew){
   if(drag||draft)return;
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,ref,btn,isNew,started:false};
@@ -663,8 +715,8 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
     drag.started=true;
     if(!start(isNew?make(ref):structuredClone(items()[ref]),isNew?-1:ref)){drag=null;return}
    }
-   if(drag.started)probe(e.clientX,e.clientY)
-  }else if(draft&&e.target===canvas&&!touches.size)probe(e.clientX,e.clientY)
+   if(drag.started)queueProbe(e)
+  }else if(draft&&e.target===canvas&&!touches.size)queueProbe(e)
  });
  document.addEventListener('pointerup',e=>{
   if(!drag||drag.id!==e.pointerId)return;
@@ -686,7 +738,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  canvas.addEventListener('pointerdown',e=>{
   if(!e.isPrimary||e.button!==0){press=null;return}
   press={x:e.clientX,y:e.clientY};
-  if(preview){preview=null;rebuild()}
+  pendingProbe=null;if(preview){preview=null;rebuild()}
  },true);
  canvas.addEventListener('pointerup',e=>{
   if(press&&Math.hypot(press.x-e.clientX,press.y-e.clientY)<5){
@@ -695,7 +747,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   }
   press=null
  },true);
- canvas.addEventListener('pointerleave',()=>{if(!drag&&preview){preview=null;rebuild()}});
+ canvas.addEventListener('pointerleave',()=>{if(!drag)pendingProbe=null;if(!drag&&preview){preview=null;rebuild()}});
  window.addEventListener('keydown',e=>{
   if(e.key==='Escape'){drag=null;dismiss()}
   if(e.target.matches('input[type=search],input[type=text],select'))return;

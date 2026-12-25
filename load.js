@@ -3,8 +3,8 @@
 const boot=(()=>{
  const get=id=>document.getElementById(id), ui=get('loading'), start=performance.now();
  const label=get('stage'), eta=get('estimate'), bar=get('bar'), stats=get('downloaded'), retry=get('retry');
- const sizes={'villa.bin':18880415,'ground.bin':237596,'forest.jpg':12629216,'villa.png':3109953,'grass.jpg':175425,'ies.bin':1048304};
- const names={'villa.bin':'Модель виллы','ground.bin':'Рельеф','forest.jpg':'Панорама леса','villa.png':'Материалы фасада','grass.jpg':'Ландшафт','ies.bin':'Фотометрия IES'};
+ const sizes={'villa-v4.bin':12782328,'ground.bin':237596,'forest4k.jpg':4287039,'villa.png':3109953,'grass.jpg':175425,'ies.bin':1048304};
+ const names={'villa-v4.bin':'Модель виллы','ground.bin':'Рельеф','forest4k.jpg':'Панорама леса','villa.png':'Материалы фасада','grass.jpg':'Ландшафт','ies.bin':'Фотометрия IES'};
  const files=Object.keys(sizes),total=Object.values(sizes).reduce((a,b)=>a+b,0);
  const loaded={},tasks={},pending=new Set(files),controller=new AbortController();
  let bytes=0,last=start,ended=false,finished=false,speed=0,prev=0,stamp=start,timer,warming=true;
