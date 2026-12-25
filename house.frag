@@ -138,7 +138,9 @@ void main(){
  if(m==0 || m==3 || m==14){
   vec2 tile=coord*vec2(.85,1.93);
   vec2 edge=abs(fract(tile)-.5);
-  float gap=1.-smoothstep(.492,.5,max(edge.x,edge.y));
+  vec2 aa=clamp(fwidth(tile)*.65,.001,.08);
+  vec2 joint=1.-smoothstep(vec2(.496)-aa,vec2(.496)+aa,edge);
+  float gap=mix(1.,min(joint.x,joint.y),clamp(.008/max(aa.x,aa.y),0.,1.));
   base*=vec3(.55+grain*.78+.062*noise(floor(tile)));
   if(m==0)base*=.84+gap*.16;
   if(m==0)occ*=.56+.44*smoothstep(.0,.8,min(abs(y-3.72),abs(y-7.45)));
@@ -249,6 +251,14 @@ void main(){
   base=mix(vec3(.125,.13,.145),base,.9);
   ambient=vec3(.46,.51,.61)*(.64+.29*n.y+.42*key)+.045;
   occ=1.;
+ }
+#endif
+#if !defined(SITE) || SITE != 5
+ // Indirect contact shading is baked offline. Direct beams retain their range.
+ if(m<=3||m==5||m==12||m==14||m==15||m==23){
+  float contact=clamp(D.w,.5,1.);
+  ambient*=contact;
+  occ*=mix(.72,1.,contact);
  }
 #endif
  vec3 col=base*(ambient+light)*occ;

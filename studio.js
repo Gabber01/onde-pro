@@ -31,8 +31,8 @@ function sitePicker(pos,props,indices){
  }
  const root=partition(surfaces);
  const s=new pc.Vec3(),h=new pc.Vec3(),q=new pc.Vec3(),stack=[];
- return (x,y,includeGarden=false,ray=null,limit=Infinity)=>{
-  const eye=cam.getPosition(),dir=ray||cam.camera.screenToWorld(x,y,1).sub(eye).normalize();
+ return (x,y,includeGarden=false,ray=null,limit=Infinity,origin=null)=>{
+  const eye=origin||cam.getPosition(),dir=ray||cam.camera.screenToWorld(x,y,1).sub(eye).normalize();
   const ix=1/(dir.x||1e-30),iy=1/(dir.y||1e-30),iz=1/(dir.z||1e-30);
   let near=limit,face;
   stack.length=0;stack.push(root);
@@ -54,12 +54,12 @@ function sitePicker(pos,props,indices){
     const v=dir.dot(q)/det;if(v<0||v+u>1)continue;
     const t=f.e2.dot(q)/det;
     if(t>.05&&(t<near||(!ray&&t===near&&face&&f.order<face.order))){
-     if(ray)return true;
+     if(ray&&!origin)return true;
      near=t;face=f
     }
    }
   }
-  if(ray)return false;
+  if(ray&&!origin)return false;
   if(includeGarden){
    // Aiming is a single click, so test the actual foliage instead of proxy spheres.
    const a=new pc.Vec3(),b=new pc.Vec3(),c=new pc.Vec3();
@@ -330,7 +330,17 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  <div id="projectActions" class="r" hidden><select id="zoneFilter" aria-label="Зона"></select><button id="bill">Список ↓</button><button id="clearMine">Убрать мои</button></div>
  <div id="inventory" hidden class="r"><button id="placed">Установлены</button><button id="removed">Снятые</button></div></div><small id="photoLoad" role="status" hidden></small><div id="models"></div>${baseControl}</div>
  <div id="inspector" hidden></div><div id="hoverName" hidden role="group" aria-label="Светильник"></div>
- <div id="placing" hidden><div></div><button>Отмена</button></div><div id="notice" role="status" hidden></div>`);
+ <div id="placing" hidden>
+  <div id="placeInfo"></div>
+  <button id="rowToggle" hidden>В ряд</button>
+  <div id="rowTools" hidden>
+   <div class="rowInputs"><label>Группа<input type="text" id="rowName" maxlength="36"></label>
+    <label>Шаг ${numberBox('rowStep','Шаг в метрах',.1,100,'м')}</label>
+    <label id="heightLock" hidden><input type="checkbox" checked>Одна высота</label>
+   </div>
+   <div class="rowSummary"><span id="rowStatus" role="status"></span><button id="rowReset">Заново</button><button id="rowConfirm" disabled>Установить</button></div>
+  </div>
+  <button id="placeCancel">Отмена</button></div><div id="notice" role="status" hidden></div>`);
  const drawer=$('#drawer'),editor=$('#inspector'),tags=$('#tags'),hint=$('.hint'),placing=$('#placing');
  let eventTimer;
  function notify(msg,undoable=false){
@@ -430,7 +440,8 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
 
  function rebuild(){
   const list=items().slice();
-  if(preview)list[moveId<0?list.length:moveId]=preview;
+  if(series?.lamps.length)list.push(...series.lamps);
+  else if(preview)list[moveId<0?list.length:moveId]=preview;
   build(list.filter(d=>!isHome(d)||project.base).map(d=>{
     const card=tune(d),kind=typeOf(card);
     const zone=zoneOf(d,card),s=saved[preset][zone];
@@ -478,6 +489,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   // Project the whole set before touching DOM styles. Avoid forcing a layout per lamp.
   visualList.forEach((d,i)=>{
    const xy=positions[i]??={};xy.hide=true;
+   if(series&&i>=items().length)return;
    if(!project.base&&isHome(d))return;
    point.set(...d.center);ray.sub2(point,eye);
    if(ray.dot(forward)<=0||ray.x*d.n[0]+ray.y*d.n[1]+ray.z*d.n[2]>0)return;
@@ -541,7 +553,8 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  }
  function dismiss(){
   effects?.close();
-  const needsRestore=!!preview;
+  const needsRestore=!!preview||!!series;
+  series=null;$('#rowTools').hidden=true;placing.classList.remove('rowMode');
   pendingProbe=null;
   replaceId=-1;$('#installed').classList.remove('active');aiming=false;selection=-1;moveId=-1;draft=preview=null;
   drawer.hidden=editor.hidden=placing.hidden=true;$('#catalog').classList.remove('on');
@@ -678,7 +691,14 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    btn.onclick=()=>replaceId<0?start(make(card)):swapCard(card);
    if(replaceId<0)btn.onpointerdown=e=>{if(e.button===0&&e.pointerType==='mouse')beginDrag(e,card,btn,true)};
    const row=document.createElement('div');row.className='catalogRow';
-   row.append(btn,productLink(card,true));root.append(row)
+   row.append(btn);
+   if(replaceId<0){
+    const line=document.createElement('button');line.className='rowStart';line.textContent='В ряд';
+    line.setAttribute('aria-label','В ряд · '+card.id);
+    line.onclick=()=>{if(start(make(card)))rowToggle.click()};
+    row.append(line)
+   }
+   row.append(productLink(card,true));root.append(row)
   })
  }
  $('#query').oninput=listModels;
@@ -795,17 +815,124 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   dismiss();manual();activate();
   if(!panel.hidden)$('#close').click();
   draft=d;moveId=move;
+  $('#rowToggle').hidden=move>=0||tune(d).scene!==undefined&&!tune(d).solar;
+  $('#rowToggle').textContent='В ряд';
   placing.hidden=false;canvas.classList.add('cross');tags.classList.add('placing');
-  const info=$('#placing div');
+  const info=$('#placeInfo');
   info.innerHTML='<strong>'+d.id+'</strong><br>'+(tune(d).scene===4?'Выберите точку на воде':tune(d).scene===5?'Нажмите на край карниза':tune(d).kind===2?'Нажмите на стену, газон или дорожку':tune(d).kind<3?'Нажмите на стену или край перекрытия':'Нажмите на газон или дорожку');
   info.append(document.createElement('br'),productLink(tune(d)));
   return true
  }
- $('#placing button').onclick=dismiss;
+ $('#placeCancel').onclick=dismiss;
+ function canMount(hit,card,ground){
+   if(!hit)return false;
+   let valid;
+   const {pos:p,normal:n,m}=hit;
+   valid=card.scene===4?m===13:card.scene===5?(m===23||m===5)&&p.y>3.4&&p.y<7.9:ground?n.y>.93&&[3,6,7,14,15].includes(m)&&Math.abs(p.x)<14.7&&Math.abs(p.z)<16.7&&!(p.x>2.7&&p.x<9.2&&p.z>3.16&&p.z<13.04)
+    :Math.abs(n.y)<.1&&[0,2,23].includes(m)&&p.y>.41&&p.y<7.8&&Math.abs(p.x)<12&&p.z>-10.25&&p.z<2.07;
+   if(customSite){
+    valid=card.scene===4?m===13:card.scene===5?[0,2,5,23].includes(m)&&p.y>2.4:
+     ground?n.y>(parkSite?.66:.90)&&[3,6,7,14,15].includes(m):Math.abs(n.y)<.23&&[0,2,23].includes(m)&&p.y>.2;
+   }
+   if(ownSite)valid=ground?n.y>.7:Math.abs(n.y)<.32;
+   return valid
+ }
+ let series=null;
+ const rowToggle=$('#rowToggle'),rowStep=$('#rowStep'),rowName=$('#rowName');
+ const confirmRow=$('#rowConfirm'),rowStatus=$('#rowStatus'),lock=$('#heightLock input');
+ function resetRow(){
+  series.a=series.b=null;series.lamps=[];preview=null;
+  confirmRow.disabled=true;$('#heightLock').hidden=true;$('#rowReset').disabled=true;
+  rowStatus.textContent='1 из 2 · '+(tune(draft).kind<2?'Укажите начало ряда на стене':tune(draft).kind===2?'Начните на стене или земле':'Укажите начало ряда на земле');
+  pendingProbe=null;placing.classList.remove('blocked');canvas.classList.remove('blocked');
+  rebuild()
+ }
+ rowToggle.onclick=()=>{
+  if(series){
+   resetRow();series=null;placing.classList.remove('rowMode');
+   $('#rowTools').hidden=true;rowToggle.textContent='В ряд';return
+  }
+  if(limit-items().filter(d=>!isHome(d)).length<2){dismiss();notify('Для ряда нужно два свободных места');return}
+  effects.stop();
+  const card=tune(draft);
+  series={step:card.kind===1||card.kind===5?Math.max(1.5,Math.ceil(card.span*10)/10):1.5};
+  const stem=['Акценты','Линия','Прожекторы','Грунтовые','Болларды','Линия'][card.kind]||'Ряд';
+  let num=1;
+  while(effects.radioShow.groups.some(g=>g.name===stem+' '+num))num++;
+  rowName.value=stem+' '+num;lock.checked=true;
+  rowToggle.textContent='По одному';placing.classList.add('rowMode');
+  $('#rowTools').hidden=false;writeNumber(rowStep,series.step);resetRow()
+ };
+ bindNumber(rowStep,()=>series?.step||1.5,v=>{if(series){series.step=v;rowPlan()}});
+ lock.onchange=()=>rowPlan();
+ $('#rowReset').onclick=resetRow;
+ function rowPlan(){
+  if(!series?.b)return;
+  const {a,b,step,ground}=series,card=tune(draft);
+  const up=ground?new pc.Vec3(0,1,0):new pc.Vec3(...a.n);
+  const start=new pc.Vec3(...a.p),delta=new pc.Vec3(...b.p).sub(start);
+  if(ground)delta.y=0;
+  else if(lock.checked)delta.y=0;
+  const length=delta.length(),slots=Math.floor((length+1e-6)/step)+1;
+  const free=limit-items().filter(d=>!isHome(d)).length;
+  const linear=card.kind===1||card.kind===5;
+  const minStep=linear?card.span:card.kind===4?.18:.1;
+  const fail=msg=>{
+   series.lamps=[a];rowStatus.textContent=msg;confirmRow.disabled=true;rebuild()
+  };
+  if(step+.0001<minStep)return fail('Минимальный шаг для этой модели '+minStep.toFixed(2)+' м');
+  if(slots<2)return fail('Длина '+length.toFixed(2)+' м · Уменьшите шаг или укажите конец дальше');
+  if(slots>free)return fail('Мест '+free+' · Увеличьте шаг до '+(Math.ceil(length/(free-1)*100)/100)+' м');
+  const lamps=[],reach=ground?1.35:.26;
+  const dir=delta.normalize(),back=up.clone().mulScalar(-1);
+  for(let i=0;i<slots;i++){
+   const expected=start.clone().addScaled(dir,i*step);
+   const origin=expected.clone().addScaled(up,reach);
+   const hit=pick(0,0,false,back.clone(),reach*2,origin);
+   if(!canMount(hit,card,ground)||hit.normal.dot(up)<(ground?.7:.96))continue;
+   const p=hit.pos;
+   if(!ground&&Math.abs(p.clone().sub(start).dot(up))>.15)continue;
+   if(items().some(d=>(project.base||!isHome(d))&&Math.hypot(d.p[0]-p.x,d.p[1]-p.y,d.p[2]-p.z)<.1))continue;
+   const d={...a,p:[p.x,p.y,p.z],n:ground?[0,1,0]:[hit.normal.x,hit.normal.y,hit.normal.z]};
+   delete d.uid;delete d.center;
+   if(linear){
+    const ref=ground?new pc.Vec3(0,0,-1):new pc.Vec3(0,-1,0);
+    const side=new pc.Vec3().cross(up,ref);
+    d.angle=Math.round(Math.atan2(-dir.dot(ref),dir.dot(side))*180/Math.PI)
+   }
+   lamps.push(d)
+  }
+  series.lamps=lamps;confirmRow.disabled=lamps.length<2;
+  rowStatus.textContent=length.toFixed(2).replace('.',',')+' м · Приборов '+lamps.length+(slots>lamps.length?' · Пропусков '+(slots-lamps.length):'');
+  rebuild()
+ }
+ function rowPick(d,ground){
+  if(!series.a){
+   series.a=d;series.ground=ground;series.lamps=[d];
+   $('#heightLock').hidden=ground;$('#rowReset').disabled=false;
+   rowStatus.textContent='2 из 2 · Укажите конец ряда';rebuild();return
+  }
+  const a=series.a;
+  const n=new pc.Vec3(...a.n),offset=new pc.Vec3(...d.p).sub(new pc.Vec3(...a.p));
+  if(ground!==series.ground||(!ground&&(n.dot(new pc.Vec3(...d.n))<.96||Math.abs(n.dot(offset))>.15))){
+   notify('Выберите конец ряда на той же поверхности');return
+  }
+  series.b=d;rowPlan()
+ }
+ confirmRow.onclick=()=>{
+  if(!series||confirmRow.disabled)return;
+  const name=rowName.value.trim()||'Ряд',lamps=series.lamps;
+  if(effects.radioShow.groups.some(g=>g.name===name)){notify('Такая группа уже есть. Измените название');rowName.focus();return}
+  if(rowStep.getAttribute('aria-invalid')==='true')return;
+  series=null;preview=null;dismiss();
+  change(()=>{items().push(...lamps);effects.addRow(name,lamps)});
+  notify(name+' · Установлено '+lamps.length,true)
+ };
+
  function probe(x,y,commit=false,drop=false){
   pendingProbe=null;
   if(!draft)return;
-  if(aiming&&!commit)return;
+  if((aiming||series?.a)&&!commit)return;
   const card=tune(draft);
   const hit=pick(x,y,aiming&&[2,3,5].includes(card.kind));
   const ground=card.kind===2?(aiming?draft.n[1]>.5:hit?.normal?.y>(parkSite?.66:.93)):card.kind>=3;
@@ -825,16 +952,9 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    });
    inspect(id);return
   }
-  let valid=false;
+  const valid=canMount(hit,card,ground);
   if(hit){
-   const {pos:p,normal:n,m}=hit;
-   valid=card.scene===4?m===13:card.scene===5?(m===23||m===5)&&p.y>3.4&&p.y<7.9:ground?n.y>.93&&[3,6,7,14,15].includes(m)&&Math.abs(p.x)<14.7&&Math.abs(p.z)<16.7&&!(p.x>2.7&&p.x<9.2&&p.z>3.16&&p.z<13.04)
-    :Math.abs(n.y)<.1&&[0,2,23].includes(m)&&p.y>.41&&p.y<7.8&&Math.abs(p.x)<12&&p.z>-10.25&&p.z<2.07;
-   if(customSite){
-    valid=card.scene===4?m===13:card.scene===5?[0,2,5,23].includes(m)&&p.y>2.4:
-     ground?n.y>(parkSite?.66:.90)&&[3,6,7,14,15].includes(m):Math.abs(n.y)<.23&&[0,2,23].includes(m)&&p.y>.2;
-   }
-   if(ownSite)valid=ground?n.y>.7:Math.abs(n.y)<.32;
+   const {pos:p,normal:n}=hit;
    if(valid){
     const loc=[p.x,p.y,p.z],normal=[n.x,n.y,n.z];
     preview={...draft,p:loc,n:customSite&&ground?[0,1,0]:normal};
@@ -851,6 +971,9 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    if(drop)dismiss();
    notify(card.scene===4?'Нажмите на поверхность воды':card.scene===5?'Выберите торец карниза':ground?'Выберите землю или мощение за границей воды':card.kind===2?'Нужна стена, газон или дорожка':'Нужна сплошная стена или торец карниза. На стекло поставить нельзя.')
    return
+  }
+  if(commit&&valid&&series){
+   const anchor=preview;preview=null;rowPick(anchor,ground);return
   }
   if(commit&&valid){
    const install=preview,k=moveId<0?items().length:moveId;

@@ -29,7 +29,7 @@ const basinLabel=estateSite?'Вода':parkSite?'Водоём':'Бассейн';
  menu.innerHTML='<strong>Выбор объекта</strong>';
  userModels.mount(menu);
  for(const [id,item] of Object.entries(sites)){
-  const a=document.createElement('a');a.href='?v=17&scene='+id;
+  const a=document.createElement('a');a.href='?v=18&scene='+id;
   if(id===placeId){a.setAttribute('aria-current','page');a.onclick=e=>{e.preventDefault();toggle(false)}}
   a.innerHTML='<b>'+item.name+'</b><small>'+item.desc+'</small>';menu.append(a)
  }

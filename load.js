@@ -3,7 +3,7 @@
 const boot=(()=>{
  const get=id=>document.getElementById(id), ui=get('loading'), start=performance.now();
  const label=get('stage'), eta=get('estimate'), bar=get('bar'), stats=get('downloaded'), retry=get('retry');
- const sizes={'villa-v4.bin':12782328,'ground.bin':237596,'forest4k.jpg':4287039,'villa.png':3109953,'grass.jpg':175425,'ies.bin':1048304};
+ const sizes={'villa-v4.bin':12768097,'ground.bin':237638,'forest4k.jpg':4287039,'villa.png':3109953,'grass.jpg':175425,'ies.bin':1048304};
  const names={'villa-v4.bin':'Модель виллы','ground.bin':'Рельеф','forest4k.jpg':'Панорама леса','villa.png':'Материалы фасада','grass.jpg':'Ландшафт','ies.bin':'Фотометрия IES'};
  if(ownSite){delete sizes["villa-v4.bin"];delete sizes["ground.bin"];label.textContent="Открываю вашу модель"}else if(customSite){
   for(const f of estateSite?['villa-v4.bin','ground.bin']:['villa-v4.bin','ground.bin','forest4k.jpg'])delete sizes[f];
@@ -55,7 +55,7 @@ const boot=(()=>{
   setTimeout(()=>ui.hidden=true,480)
  }
  async function read(name){
-  const response=await fetch(name.endsWith(".mesh")?name+"?v=13":name,{signal:controller.signal});
+  const response=await fetch(/\.(mesh|bin)$/.test(name)?name+"?v=18":name,{signal:controller.signal});
   if(!response.ok)throw Error(name);
   const reader=response.body.getReader(),parts=[];
   for(;;){

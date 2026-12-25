@@ -215,3 +215,31 @@ aside .zone{margin:10px 0}
  #inspector .parameters{gap:5px}
  #inspector .param{gap:3px}
 }
+
+#models .rowStart,#placing #rowToggle{padding:7px;background:#ffca5915;color:#ffda83;font-size:12px;white-space:nowrap}
+#models .rowStart:hover,#placing #rowToggle:hover{background:#ffca5930}
+body:has(#placing.rowMode:not([hidden])) footer{display:none}
+#placing.rowMode{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;bottom:20px;width:min(520px,96vw)}
+.rowMode #placeInfo{font-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rowMode #placeInfo strong{font-size:13px}
+.rowMode #placeInfo br,.rowMode #placeInfo a,.rowMode #placeInfo small{display:none}
+#rowTools{grid-column:1/-1;grid-row:2}
+.rowInputs,.rowSummary{display:flex;gap:8px;align-items:center}
+.rowInputs label{display:flex;gap:6px;align-items:center;font-size:12px;min-width:0}
+.rowInputs label:first-child{flex:1}
+.rowInputs .entry{width:83px;padding:0 6px}.rowInputs .entry .precise{padding:6px 0;font-size:14px}
+#rowName{color:white;background:#ffffff0a;border:1px solid #ffffff30;padding:7px;font:inherit;width:100%;min-width:0}
+#heightLock input{accent-color:#ffca59;margin:0}
+.rowSummary{margin-top:9px}
+#rowStatus{flex:1;color:#ddd;font-size:12px}
+#placing #rowConfirm{color:#171512;font-weight:600;background:#ffca59}
+#placing button:disabled{opacity:.4;cursor:default}
+#placing.rowMode~#notice{bottom:175px}
+@media(max-width:600px){
+ #placing.rowMode{bottom:8px;padding:9px}
+ .rowInputs{flex-wrap:wrap}
+ .rowInputs label:first-child{min-width:135px}
+ #rowName{font-size:14px}
+ #placing.rowMode button{padding-inline:6px}
+ .rowSummary{gap:4px}
+}

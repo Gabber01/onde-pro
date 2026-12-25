@@ -305,7 +305,7 @@ document.onkeydown=e=>{if(e.key==='Escape'&&!panel.hidden)$('#close').click();if
 if(innerWidth<760||matchMedia('(pointer:coarse)').matches)$('.hint').textContent='Коснитесь прибора для настройки · Двумя пальцами меняйте масштаб';
 async function load(){
  const [sourceModel,ao,source,forest,atlas,lawn,station]=await Promise.all([
- ownSite?userModels.load():customSite?loadPlaceMesh():unpack('villa-v4.bin',39775456),customSite?new Uint8Array(512*512).fill(255):unpack('ground.bin',262144),fetch('house.frag?v=16').then(r=>r.text()),tex(customSite&&!estateSite&&!ownSite?placeId+'.jpg':'forest4k.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024),estateSite?null:loadPlaceMesh('station')]);
+ ownSite?userModels.load():customSite?loadPlaceMesh():unpack('villa-v4.bin',39789328),customSite?new Uint8Array(512*512).fill(255):unpack('ground.bin',262144),fetch('house.frag?v=18').then(r=>r.text()),tex(customSite&&!estateSite&&!ownSite?placeId+'.jpg':'forest4k.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024),estateSite?null:loadPlaceMesh('station')]);
  const model=ownSite?sourceModel.mesh:sourceModel;
  const code=(ownSite?'#define SITE 5\n':customSite?'#define SITE '+({coast:1,gallery:2,park:3,estate:4})[placeId]+'\n':'')+source;
  const [n,count]=new Uint32Array(model,0,2);
@@ -426,6 +426,7 @@ async function load(){
   if(fxFrame||dirty||moving||!ownSite&&(customSite||visible.z>0&&visible.x>-180&&visible.y<innerHeight+200&&visible.x<innerWidth+180) && Math.floor(elapsed*24)!==Math.floor((elapsed-dt)*24))app.renderNextFrame=true;
   dirty=moving;
  });
+ if(placeId==='pines'&&new URLSearchParams(location.search).get('show')==='mirror')studio.effects.mirrorDemo();
  if(parkSite&&new URLSearchParams(location.search).get('show')==='walk')studio.effects.tour();
  if(ownSite)document.querySelector('.hint').textContent=innerWidth<760?'Выберите светильник в каталоге и коснитесь поверхности':'Выберите прибор в каталоге · Правая кнопка мыши перемещает вид';
  app.once('postrender',boot.done);

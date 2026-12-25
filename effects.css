@@ -267,3 +267,46 @@ aside .roomControls button{padding-inline:4px}
 @media(max-height:540px){
  aside{max-height:calc(100dvh - 132px)}
 }
+
+#fxBox #fxLink,#fxBox #linkEdit,#fxBox #linkList button{color:#ffda87;background:#ffca5912;padding:6px 8px;font-size:12px}
+#fxBox #fxLink:hover,#fxBox #linkList button:hover,#fxBox #linkEdit:hover{background:#ffca5929}
+#fxBox.editing #fxLink,#fxBox.editing #linkList,.fxPicking #fxLink{display:none}
+#fxBox #linkList button,#fxBox #linkEdit{width:100%;margin:3px 0}
+#linkList span,#linkChoices span{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#fxBox #linkEdit{margin-bottom:7px}
+#linkPanel{display:flex;flex-direction:column;min-height:0}
+#linkForm{min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;padding:6px 14px}
+#linkChoices label{display:flex;align-items:center;gap:9px;min-height:34px;padding:0 7px;border-bottom:1px solid #ffffff18;cursor:pointer}
+#linkChoices label:has(:checked){background:#ffca5912;color:#ffda87}
+#linkChoices label:has(:disabled){opacity:.55;cursor:default}
+#linkChoices input{accent-color:#ffcb67;width:17px;height:17px;margin:0}
+#linkChoices small{font-size:12px;font-variant-numeric:tabular-nums}
+#linkForm .fxLine{margin-top:7px;justify-content:space-between}
+#fxBox #linkForm select{flex:0 1 69%;height:33px;padding:5px 8px}
+#linkPatterns{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:9px}
+#fxBox #linkPatterns button{background:#ffffff0a;font-size:12px;border:1px solid transparent;padding:5px 1px}
+#fxBox #linkPatterns [aria-pressed=true]{border-color:#ffcc68aa;background:#ffcc681d;color:#ffda87}
+#linkWait .entry{width:90px;padding:7px}
+#linkHint{font-size:12px;color:#c5cdd6;line-height:1.35;margin:8px 0 2px}
+#linkActions{padding:8px 12px;justify-content:flex-end;border-top:1px solid #ffffff26;flex-wrap:wrap}
+#fxBox #unlink{margin:0 auto 0 0}
+#fxBox #linkApply{background:var(--gold);color:#11161b;font-weight:600}
+#fxBox #fxCopy{font-size:12px;background:#ffffff0d}
+@media(max-width:760px){
+ #fxBox.linking{max-height:64dvh}
+ #linkChoices label{min-height:37px}
+}
+@media(max-height:540px){#fxBox.linking{max-height:calc(100dvh - 14px)}}
+@media(max-width:360px){
+ #fxBox #linkPatterns button,#fxBox #fxLink{font-size:11px}
+ #fxBox #linkActions button{padding-inline:5px}
+}
+
+#fxBox .fxName small:has(.fxSignal){overflow:visible;position:relative}
+#fxBox .fxSignal{position:absolute;top:100%;left:0;width:100%;height:4px;margin-top:2px;display:flex;gap:1px}
+.fxSignal b{flex:1;background:#111}
+
+#linkList>div{display:flex;gap:4px}
+#fxBox #linkList button:first-child{min-width:0;flex:1}
+#fxBox #linkList button:last-child{width:auto}
+#fxBox #linkList [aria-pressed=true]{background:var(--gold);color:#11161b}

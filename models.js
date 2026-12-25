@@ -5,7 +5,7 @@ const userModels=(()=>{
  function list(){try{return JSON.parse(localStorage.getItem(indexKey)||'[]').filter(o=>/^own-[a-f0-9-]{36}$/.test(o.id)&&typeof o.name==='string'&&o.size.length===3&&o.size.every(x=>x>=0&&x<=501))}catch{return []}}
  let library=list();
  const query=new URLSearchParams(location.search).get('scene'),active=library.find(o=>o.id===query);
- const url=id=>'?v=17&scene='+encodeURIComponent(id);
+ const url=id=>'?v=18&scene='+encodeURIComponent(id);
  function store(action,id,data){
   return new Promise((resolve,reject)=>{
    const req=indexedDB.open('OndeLightModels',1);
