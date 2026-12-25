@@ -1,0 +1,101 @@
+#kit #fxLaunch,#kit #fxMini{background:#11161bf2;color:white;font-weight:600;border:1px solid #ffffff24}
+#kit #fxLaunch svg,#kit #fxMini svg{color:#ffcc69}
+#kit #fxLaunch.live,#kit #fxLaunch[aria-expanded=true]{color:#ffd378;border-color:#ffc95b9c}
+#kit #fxMini{padding:11px}
+#kit #fxLaunch:hover,#kit #fxMini:hover{background:#31373e}
+#fxBox{--gold:#ffcc68;position:fixed;z-index:6;left:30px;top:154px;width:348px;max-height:calc(100dvh - 172px);background:#101419fa;border:1px solid #ffffff32;box-shadow:0 14px 48px #0005;border-radius:20px;font-size:13px;display:flex;flex-direction:column;overflow:hidden}
+#fxBox.right{left:auto;right:30px}
+#fxBox button{border-radius:10px;gap:5px;min-height:32px;padding:6px 9px;white-space:nowrap}
+#fxBox button:disabled{opacity:.42;cursor:default}
+#fxBox svg{width:17px;height:17px;flex-shrink:0}
+.fxHead,.fxLine,.fxTransport,#fxColors,.fxSwitch{display:flex;align-items:center;gap:6px}
+.fxHead{padding:9px 12px 5px 16px}
+.fxHead strong{font-size:18px;letter-spacing:-.4px;margin-right:auto}
+.fxHead button{color:#c8cdd2}
+.fxTransport{padding:3px 16px 12px}
+#fxBox .fxTransport button,#fxMembers,#fxEdit,#fxColors button{background:#ffffff0f}
+#fxBox #fxPlay,#fxBox #fxDone{font-weight:700;color:#15191f;background:var(--gold);min-height:35px;padding-inline:14px}
+#fxBox #fxPlay{min-width:110px}
+#fxPlay:hover,#fxDone:hover{filter:brightness(1.1)}
+#fxBox #fxStop:hover,#fxBox #fxRestart:hover,#fxMembers:hover,#fxEdit:hover,#fxColors button:hover{background:#ffffff25}
+#fxTime{margin-left:auto;font-size:16px;font-variant-numeric:tabular-nums;letter-spacing:.4px}
+#fxTrack{height:2px;background:#ffffff19;flex-shrink:0}
+#fxPosition{height:100%;background:var(--gold);transform-origin:left;transform:scaleX(0)}
+.fxScroll{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#59616a transparent;overscroll-behavior:contain;padding:13px 15px}
+#fxBox select,#fxBox input:not(.precise,[type=checkbox],[type=color]){color-scheme:dark;font-family:inherit;font-size:13px;font-weight:600;color:white;border:1px solid #ffffff26;border-radius:10px;background:#22282e;min-width:0;flex:1;padding:8px;height:36px;outline-color:var(--gold);user-select:text;text-overflow:ellipsis}
+#fxBox #fxNew,#fxBox #fxAdd,#fxBox #fxClear{font-weight:600;color:var(--gold);padding-inline:5px}
+#fxManage{margin-top:7px}
+.fxTitle{justify-content:space-between;margin-top:7px;min-height:34px}
+.fxTitle>b,.fxTitle>label:first-child{font-weight:700;font-size:14px}
+.fxSwitch{cursor:pointer;color:#d5d9de;font-size:12px;min-height:30px}
+.fxSwitch input{accent-color:var(--gold);margin:0;width:15px;height:15px;cursor:pointer}
+#fxModes{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#fxModes button,#fxZones button{border:1px solid transparent;background:#ffffff0d;font-size:12px;padding-inline:3px}
+#fxModes button:hover,#fxZones button:hover,#fxList button:hover{background:#ffffff1c}
+#fxBox button[aria-pressed=true]{background:#ffca591c;color:#ffd782;border-color:#ffcf6873}
+#fxColors{margin:12px 0;gap:5px}
+#fxColors>span{margin-right:auto;color:#d6dce2}
+#fxColors input{width:28px;height:28px;border-radius:50%}
+#fxColors button{min-height:26px;width:26px;font-size:18px;line-height:1;padding:3px}
+#fxFields label{flex:1;min-width:0;color:#cbd1d8;font-size:12px}
+#fxFields .entry{margin-top:5px;padding:0 8px;font-size:13px}
+#fxFields .entry input{padding:7px 0;font-size:16px}
+.fxBottom{margin-top:6px}
+#fxBox .fxRed{color:#ffaaa7;font-size:12px;margin-left:auto;padding-inline:4px}
+#fxHint,#fxPicker p{font-size:12px;line-height:1.45;color:#b5bdc7;margin:4px 0 0}
+#fxHint:empty{display:none}
+#fxPicker p{margin:10px 0}
+#fxZones{display:flex;flex-wrap:wrap;gap:4px}
+#fxZones button{flex:auto;padding-inline:8px}
+#fxList button{width:100%;display:grid;grid-template-columns:23px 1fr auto;gap:9px;text-align:left;padding:7px;font-weight:600;border:1px solid transparent;margin-bottom:2px}
+#fxList button span:first-child{border-radius:7px;border:1px solid #ffffff44;height:22px;text-align:center;line-height:20px;font-size:12px}
+#fxList button[aria-pressed=true] span:first-child{background:var(--gold);color:#15191f}
+#fxList small,#fxList span{overflow:hidden;text-overflow:ellipsis}
+#fxList small{font-weight:400;color:#c4c9ce;max-width:96px}
+body.fxOpen footer,body:has(#fxBox.right:not([hidden])) .rail{display:none}
+body.fxPicking #tags .tag{cursor:pointer}
+body.fxPicking #hoverName{pointer-events:none}
+@media(max-height:850px){
+ #fxBox{top:137px;max-height:calc(100dvh - 150px)}
+}
+@media(max-width:1050px){#fxBox{left:14px}#fxBox.right{right:14px}}
+@media(max-width:760px){
+ #kit #fxLaunch{font-size:12px;padding:10px 9px;gap:4px}
+ #kit #fxMini{padding:8px}
+ #kit #fxLaunch svg,#kit #installed svg{display:none}
+ #kit #catalog{padding-inline:9px}
+ #kit:has(#fxMini:not([hidden])) #catalog svg{display:none}
+ #fxBox,#fxBox.right{left:7px;right:7px;top:auto;width:auto;bottom:6px;max-height:48dvh}
+ #fxSide{display:none}
+ .fxHead{padding:5px 8px 0 14px}
+ .fxHead strong{font-size:16px}
+ .fxTransport{padding:2px 14px 8px}
+ .fxScroll{padding:10px 12px}
+ #fxBox select,#fxBox input[type=text]{font-size:16px}
+}
+@media(max-width:385px){
+ #kit{left:5px;gap:3px}
+ #kit #catalog svg{display:none}
+ #kit #installed,#kit #fxLaunch,#kit #catalog{padding-inline:6px;font-size:11px}
+ #kit .glass button{padding:5px}
+ #fxColors{gap:3px}
+ #fxColors input{width:23px;height:23px}
+ #fxModes button{font-size:11px}
+}
+@media(max-height:540px){
+ #fxBox,#fxBox.right{top:7px;left:7px;bottom:7px;right:auto;max-height:none;width:min(320px,98vw)}
+ #fxBox.right{right:7px;left:auto}
+ #fxSide{display:flex}
+ .fxHead{padding-block:2px}
+ .fxTransport{padding-block:2px 6px}
+}
+#fxPicker>.fxLine:first-child{position:sticky;top:-13px;margin:-13px -2px 0;padding:13px 2px 7px;background:#101419;z-index:1}
+#fxPicker p{margin-top:3px}
+#fxBox #fxCount{font-size:13px;font-weight:600;border:1px solid #ffffff29}
+#fxBox #fxCount:disabled{opacity:.8}
+#fxPicker .fxTitle{margin-bottom:6px}
+@media(max-width:760px){#fxPicker>.fxLine:first-child{top:-10px}}
+@media(max-width:335px){#kit #installed{font-size:0;gap:0}#kit #installed #total{font-size:12px}}
+#inspector .fxFixture{margin:10px 0;color:#cbd1d8;font-size:12px}
+#inspector #fxOwner{flex:1;min-width:0;max-width:100%;height:34px;font-size:13px;text-overflow:ellipsis}
+#inspector #fxJump{color:#ffd378;font-weight:600;padding:7px 3px;white-space:nowrap}

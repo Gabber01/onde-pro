@@ -85,6 +85,7 @@ function sync(){
  sceneBtns.forEach((b,k)=>b.classList.toggle('on',k===preset));
 }
 sceneBtns.forEach((b,k)=>b.onclick=()=>{
+ studio?.effects.stop();
  if(k===3)saved[3]=structuredClone(scenes[3]);
  preset=k;sync()
 });
@@ -297,7 +298,7 @@ async function load(){
   cam.setPosition(a,h,b);cam.lookAt(x,lookY,z);
   mirror.setPosition(a,.184-h,b);mirror.lookAt(x,.184-lookY,z);
   const adjusting=studio.adjusting;
-  adapt(dt,spin||touches.size>0||adjusting||moving);
+  adapt(dt,spin||touches.size>0||adjusting||moving||studio.effects.playing);
   const cameraChanged=dirty||moving;
   const blend=1-Math.exp(-dt*8);
   zones.forEach((zone,i)=>{
@@ -315,11 +316,12 @@ async function load(){
   // A final frame refreshes it even when the last pointer event didn't change the light.
   if(adjusting&&dirty)mirrorPending=true;
   if(mirrorPending&&!adjusting){dirty=true;mirrorPending=false}
-  const refreshMirror=moving||dirty&&!adjusting;
+  const fxFrame=studio.effects.update(dt);
+  const refreshMirror=moving||dirty&&!adjusting||fxFrame===2&&!adjusting;
   if(mirror.camera.enabled!==refreshMirror)mirror.camera.enabled=refreshMirror;
   pool.setParameter('pixels',[device.width,device.height]);pool.setParameter('seconds',elapsed);
   const visible=cam.camera.worldToScreen(new pc.Vec3(5.9,.1,8));
-  if(dirty||moving||visible.z>0&&visible.x>-180&&visible.y<innerHeight+200&&visible.x<innerWidth+180 && Math.floor(elapsed*24)!==Math.floor((elapsed-dt)*24))app.renderNextFrame=true;
+  if(fxFrame||dirty||moving||visible.z>0&&visible.x>-180&&visible.y<innerHeight+200&&visible.x<innerWidth+180 && Math.floor(elapsed*24)!==Math.floor((elapsed-dt)*24))app.renderNextFrame=true;
   dirty=moving;
  });
  app.once('postrender',boot.done);

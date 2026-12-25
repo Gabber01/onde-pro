@@ -1,0 +1,353 @@
+'use strict';
+// Named scenarios keep their own ordered sets of fixture IDs. Playback is transient.
+function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,dismiss,hideCard,history,persist,notify,activate,icon,xIcon}){
+ const names=['Фасад','Карнизы','Сад','Дорожка','Бассейн'];
+ const modes={wave:'Волна',fade:'Смена цвета',breath:'Дыхание',chase:'Бегущий свет',solid:'Постоянный',gradient:'Градиент'};
+ const palettes=[
+  ['#ff9844','#ff3462','#855aff'],['#0ee6bb','#188aff','#ac56ff'],
+  ['#ffd291','#ff714b','#aa334d'],['#62ceff','#c7ebff','#4471fc']
+ ];
+ const makeGroup=(name,mode='wave',palette=0,ids=[])=>({name,ids,mode,colors:palettes[palette].slice(),period:9,level:100,gap:.45,reverse:false,enabled:true});
+ const available=()=>items().filter(d=>getProject().base||!isHome(d));
+ const uid=d=>d.uid??=(isHome(d)?'villa-'+d.home:(crypto.randomUUID?.()||Date.now()+'-'+Math.random()));
+ const byZone=i=>available().filter(d=>zoneOf(d)===i).sort((a,b)=>i>=3?a.p[2]-b.p[2]:a.p[0]-b.p[0]).map(uid);
+ function example(){
+  const groups=names.map((name,i)=>makeGroup(name,['wave','fade','breath','chase','wave'][i],[0,2,1,2,3][i],byZone(i)));
+  groups[1].period=15;groups[2].period=6;groups[3].period=7;groups[4].period=11;
+  return {name:'Вечерняя волна',groups}
+ }
+ let si=0,gi=0,picking=false,state='off',time=0,acc=0,reflect=0,force=false,visited=false;
+ let onlySelected=false,animated=false;
+ let tracks=new Map(),cache=new Map(),lastClock=-1;
+ const shows=()=>getProject().shows;
+ const show=()=>shows()[si],group=()=>show().groups[gi];
+ const isOpen=()=>!box.hidden;
+ const count=g=>g.ids.reduce((n,id)=>n+Number(cache.has(id)),0);
+ function sync(){
+  const p=getProject();
+  items().forEach(uid);
+  if(!p.shows?.length)p.shows=[example()];
+  si=Math.min(p.activeShow??0,shows().length-1);gi=Math.min(gi,show().groups.length-1);
+  compile();if(isOpen())draw()
+ }
+ function compile(){
+  cache=new Map(available().map(d=>[uid(d),d]));
+  tracks.clear();animated=false;
+  for(const g of show().groups){
+   if(!g.enabled)continue;
+   const colors=g.colors.map(hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255));
+   const ids=g.ids.filter(id=>cache.has(id));
+   if(ids.length&&!staticMode(g.mode)&&g.level>0)animated=true;
+   ids.forEach((id,i)=>tracks.set(id,{g,colors,i,n:ids.length}))
+  }
+  force=true
+ }
+ // This loop uses precomputed group membership and RGB, without DOM or mesh updates.
+ function sample(id,out){
+  const track=tracks.get(id);if(!track)return false;
+  const {g,colors,i,n}=track;
+  const rank=g.reverse?n-1-i:i;
+  let p=(time-(g.mode==='wave'?rank*g.gap:0))/g.period;
+  p-=Math.floor(p);
+  let gain=g.level*.01;
+  if(g.mode==='breath')gain*=.08+.92*(.5+.5*Math.cos(p*2*Math.PI));
+  if(g.mode==='chase'){
+   const d=Math.abs(p*n-rank);
+   gain*=.04+.96*Math.exp(-2.7*Math.min(d,n-d)**2)
+  }
+  const k=g.mode==='gradient'?rank/Math.max(1,n-1)*(colors.length-1):
+   g.mode==='fade'||g.mode==='wave'?p*colors.length:0;
+  const index=Math.floor(k),a=colors[index%colors.length],b=colors[(index+1)%colors.length];
+  let t=k-index;t=t*t*(3-2*t);
+  for(let j=0;j<3;j++)out[j]=(a[j]+(b[j]-a[j])*t)*gain;
+  return true
+ }
+ function update(dt){
+  if(document.hidden||(!animated&&!force))return 0;
+  if(state==='run'&&animated){
+   time+=dt;acc+=dt;reflect+=dt;
+   if(!force&&acc<1/30)return 0
+  }else if(!force)return 0;
+  const mirror=force||reflect>=1/12;
+  if(mirror)reflect=0;
+  acc%=1/30;force=false;
+  build.paint(state==='off'?null:sample);
+  if(isOpen()&&Math.floor(time*5)!==lastClock){
+   lastClock=Math.floor(time*5);
+   $('#fxTime').textContent=String(Math.floor(time/60)).padStart(2,'0')+':'+String(Math.floor(time)%60).padStart(2,'0');
+   $('#fxPosition').style.transform='scaleX('+(animated?time/group().period%1:0)+')'
+  }
+  return mirror?2:1
+ }
+ const playIcon=icon('M7 4v16l13-8z'),pauseIcon=icon('M8 5v14M16 5v14');
+ const plus=icon('M12 5v14M5 12h14');
+ const edit=icon('M14 5l5 5M4 20l5-1L21 7l-5-5L4 14z');
+ const arrow=icon('M4 12h16m-5-5 5 5-5 5');
+ const launch=document.createElement('button');launch.id='fxLaunch';
+ launch.innerHTML=icon('M2 12h3l3-8 4 16 4-14 3 6h3')+'Сценарии';
+ $('#installed').after(launch);
+ const mini=document.createElement('button');mini.id='fxMini';mini.hidden=true;launch.after(mini);
+ const box=document.createElement('div');box.id='fxBox';box.hidden=true;box.setAttribute('aria-label','Световые сценарии');
+ document.body.append(box);
+ box.innerHTML=`
+  <div class="fxHead"><strong>Сценарии</strong>
+   <button id="fxSide" title="Перенести панель" aria-label="Перенести панель">${icon('M3 5h18v14H3zM10 5v14')}</button>
+   <button id="fxClose" title="Свернуть" aria-label="Свернуть сценарии">${xIcon}</button>
+  </div>
+  <div class="fxTransport">
+   <button id="fxPlay"></button><button id="fxStop" title="Остановить и вернуть обычный свет" aria-label="Остановить сценарий">${icon('M6 6h12v12H6z')}</button>
+   <button id="fxRestart" title="С начала" aria-label="Запустить с начала">${icon('M5 9a8 8 0 1 1 0 6M5 4v5h5')}</button>
+   <time id="fxTime">00:00</time>
+  </div>
+  <div id="fxTrack"><div id="fxPosition"></div></div>
+  <div class="fxScroll">
+   <div id="fxControls">
+    <div class="fxLine"><select aria-label="Сценарий" id="fxShow"></select>
+     <button id="fxEdit" aria-label="Редактировать сценарий" title="Название и удаление">${edit}</button>
+     <button id="fxNew" title="Новый сценарий" aria-label="Новый сценарий">${plus}Новый</button>
+    </div>
+    <div id="fxManage" hidden class="fxLine"><input id="fxName" type="text" maxlength="36" aria-label="Название сценария"><button id="fxDelete" class="fxRed">Удалить</button></div>
+    <div class="fxLine fxTitle"><label for="fxGroup">Группа</label><button id="fxAdd">${plus}Создать группу</button></div>
+    <div class="fxLine"><select id="fxGroup" aria-label="Группа"></select><button id="fxMembers">Приборы ${arrow}</button></div>
+    <div class="fxLine fxTitle"><b>Эффект</b><label class="fxSwitch"><input type="checkbox" id="fxEnable">Включён</label></div>
+    <div id="fxModes"></div>
+    <div id="fxColors"></div>
+    <div class="fxLine" id="fxFields">
+     <label>Цикл${numberBox('fxPeriod','Цикл, секунды',1,300,'с')}</label>
+     <label>Шаг${numberBox('fxGap','Шаг, секунды',0,60,'с')}</label>
+     <label>Яркость${numberBox('fxLevel','Яркость группы',0,100,'%')}</label>
+    </div>
+    <div class="fxLine fxBottom"><label class="fxSwitch"><input type="checkbox" id="fxReverse">В обратном порядке</label>
+     <button id="fxDrop" class="fxRed">Удалить группу</button></div>
+    <div id="fxHint"></div>
+   </div>
+   <div id="fxPicker" hidden>
+    <div class="fxLine"><input type="text" id="fxGroupName" aria-label="Название группы" maxlength="36"><button id="fxDone">Готово</button></div>
+    <p>Нажимайте на светильники в нужном порядке или выберите зону целиком. Прибор перейдёт из прежней группы в эту.</p>
+    <div id="fxZones"></div>
+    <div class="fxLine fxTitle"><button id="fxCount" title="Показать выбранные в порядке добавления"></button><button id="fxClear">Очистить выбор</button></div>
+    <div id="fxList"></div>
+   </div>
+  </div>`;
+ const modesBox=$('#fxModes'),list=$('#fxList'),scroll=box.querySelector('.fxScroll');
+ const controls=$('#fxControls'),picker=$('#fxPicker'),manage=$('#fxManage');
+ const play=$('#fxPlay'),chooseShow=$('#fxShow'),chooseGroup=$('#fxGroup');
+ function transport(){
+  const running=state==='run',label=running?'Пауза':state==='hold'?'Продолжить':'Запустить';
+  play.innerHTML=(running?pauseIcon:playIcon)+label;
+  mini.innerHTML=running?pauseIcon:playIcon;mini.setAttribute('aria-label',label+' сценарий');mini.title=label;
+  mini.hidden=isOpen()||state==='off';launch.classList.toggle('live',running);launch.setAttribute('aria-expanded',isOpen());
+  $('#fxStop').disabled=state==='off';lastClock=-1;force=true
+ }
+ function run(){activate();state='run';force=true;transport()}
+ function stop(){state='off';time=acc=0;force=true;transport()}
+ function toggle(){if(state==='run'){state='hold';force=true;transport()}else run()}
+ play.onclick=mini.onclick=toggle;$('#fxStop').onclick=stop;$('#fxRestart').onclick=()=>{time=0;run()};
+ function close(){
+  if(!isOpen())return;
+  picking=false;box.hidden=true;document.body.classList.remove('fxOpen','fxPicking');hideCard();transport()
+ }
+ function open(){
+  if(isOpen()){close();return}
+  dismiss();if(!panel.hidden)$('#close').click();
+  box.hidden=false;document.body.classList.add('fxOpen');manage.hidden=true;scroll.scrollTop=0;
+  if(!visited){visited=true;run()}
+  draw()
+ }
+ launch.onclick=open;$('#fxClose').onclick=close;
+ $('#fxSide').onclick=()=>box.classList.toggle('right');
+ function save(fn,redraw=true){
+  const previous=structuredClone(getProject());fn();getProject().activeShow=si;history(previous);compile();
+  if(redraw)draw()
+ }
+ function preview(){if(state==='off')run();force=true}
+ function draw(){
+  chooseShow.replaceChildren(...shows().map((s,i)=>new Option(s.name,i)));chooseShow.value=si;
+  chooseGroup.replaceChildren(...show().groups.map((g,i)=>new Option(g.name+' · '+count(g),i)));chooseGroup.value=gi;
+  $('#fxName').value=show().name;$('#fxGroupName').value=group().name;
+  $('#fxDelete').disabled=shows().length===1;
+  controls.hidden=picking;picker.hidden=!picking;
+  document.body.classList.toggle('fxPicking',picking);
+  if(picking)drawMembers();else drawEffect();
+  transport()
+ }
+
+ function titleInput(input,current){
+  input.onfocus=()=>input.select();
+  input.onkeydown=e=>{
+   e.stopPropagation();
+   if(e.key==='Escape'){input.value=current().name;input.blur()}
+   if(e.key==='Enter')input.blur()
+  };
+  input.onchange=()=>{
+   save(()=>{input.value=current().name=input.value.trim()||current().name},false);
+   chooseShow.options[si].text=show().name
+  }
+ }
+ titleInput($('#fxName'),show);titleInput($('#fxGroupName'),group);
+ $('#fxEdit').onclick=()=>{manage.hidden=!manage.hidden;if(!manage.hidden)$('#fxName').focus()};
+ chooseShow.onchange=()=>{si=+chooseShow.value;getProject().activeShow=si;persist();gi=0;time=0;manage.hidden=true;compile();draw();run()};
+ chooseGroup.onchange=()=>{gi=+chooseGroup.value;draw()};
+ function newGroup(newShow){
+  save(()=>{
+   if(newShow){
+    shows().push({name:'Сценарий '+(shows().length+1),groups:[]});si=shows().length-1;time=0
+   }
+   const gs=show().groups;
+   gi=gs.length;gs.push(makeGroup('Группа '+(gi+1),'wave',gi%palettes.length))
+  },false);
+  manage.hidden=true;run();members();if(innerWidth>760)$('#fxGroupName').focus()
+ }
+ $('#fxNew').onclick=()=>newGroup(true);
+ $('#fxAdd').onclick=()=>newGroup(false);
+ $('#fxDelete').onclick=()=>{
+  if(shows().length<2)return;
+  save(()=>{shows().splice(si,1);si=gi=0;time=0});manage.hidden=true;
+  notify('Сценарий удалён',true)
+ };
+ $('#fxDrop').onclick=()=>{
+  save(()=>{
+   const gs=show().groups;gs.splice(gi,1);gi=0;
+   if(!gs.length)gs.push(makeGroup('Группа 1'))
+  });notify('Группа удалена, приборы остались на вилле',true)
+ };
+ function members(){
+  picking=true;onlySelected=false;scroll.scrollTop=0;hideCard();draw()
+ }
+ function done(){
+  picking=false;scroll.scrollTop=0;hideCard();draw()
+ }
+ $('#fxMembers').onclick=members;$('#fxDone').onclick=done;
+ function assign(ids,remove=false){
+  const set=new Set(ids),dest=group();
+  save(()=>{
+   for(const g of show().groups)g.ids=g.ids.filter(id=>!set.has(id));
+   if(!remove)dest.ids.push(...ids)
+  });
+  if(!remove){preview();if(!isOpen()){visited=true;transport()}}
+ }
+ function pick(index,fromList=false){
+  const d=items()[index];if(!d)return;
+  const id=uid(d);hideCard();assign([id],group().ids.includes(id));
+  if(!onlySelected&&!fromList)scroll.scrollTop=0
+ }
+ function tip(d){
+  const owner=show().groups.find(g=>g.ids.includes(d.uid));
+  return owner===group()?'Убрать из группы':owner?'Перенести из «'+owner.name+'»':'Добавить в группу'
+ }
+ $('#fxCount').onclick=()=>{onlySelected=!onlySelected;scroll.scrollTop=0;drawMembers()};
+ $('#fxClear').onclick=()=>save(()=>group().ids=[]);
+ function drawMembers(){
+  const g=group(),pos=scroll.scrollTop;
+  const zones=$('#fxZones');zones.replaceChildren();
+  const included=g.ids.filter(id=>cache.has(id));
+  names.forEach((name,i)=>{
+   const ids=byZone(i);if(!ids.length)return;
+   const all=ids.every(id=>g.ids.includes(id));
+   const b=document.createElement('button');
+   b.textContent=name+' · '+ids.length;b.setAttribute('aria-pressed',all);
+   b.onclick=()=>assign(ids,all);zones.append(b)
+  });
+  if(!included.length)onlySelected=false;
+  $('#fxCount').textContent=(onlySelected?'Ко всем · ':'Выбрано · ')+included.length;
+  $('#fxCount').setAttribute('aria-pressed',onlySelected);
+  $('#fxCount').disabled=!included.length;
+  $('#fxClear').disabled=!g.ids.length;
+  const rows=onlySelected?included.map(id=>({d:cache.get(id),i:items().indexOf(cache.get(id))})):
+   items().map((d,i)=>({d,i})).filter(({d})=>cache.has(d.uid));
+  list.replaceChildren(...rows.map(({d,i})=>{
+   const b=document.createElement('button'),rank=included.indexOf(d.uid);
+   const number=document.createElement('span'),label=document.createElement('span'),zone=document.createElement('small');
+   number.textContent=rank<0?'':rank+1;label.textContent=lampName(d)+(isHome(d)?'':' · '+(i+1));
+   const other=show().groups.find(o=>o!==g&&o.ids.includes(d.uid));
+   zone.textContent=!d.on?'Выкл':other?other.name:area(d);
+   b.append(number,label,zone);b.setAttribute('aria-pressed',rank>=0);b.onclick=()=>pick(i,true);
+   return b
+  }));
+  scroll.scrollTop=pos
+ }
+ function updateHint(){
+  const g=group(),members=g.ids.map(id=>cache.get(id)).filter(Boolean);
+  let msg='';
+  if(!members.length)msg='Выберите приборы на вилле или в списке.';
+  else if(!g.enabled)msg='Эффект выключен. Группа использует обычный свет.';
+  else if(!members.some(d=>d.on&&d.level>0&&saved[preset][zoneOf(d)][1]>0))msg='Приборы или их зоны выключены.';
+  else if(members.some(d=>!tune(d).rgb))msg='У белых моделей меняется только яркость.';
+  else if(g.mode==='wave')msg='Шаг задаёт задержку между соседними приборами.';
+  else if(g.mode==='chase')msg='Порядок включения совпадает с порядком выбора.';
+  else if(g.mode==='fade')msg='Все приборы меняют цвет одновременно.';
+  $('#fxHint').textContent=msg
+ }
+ const single=mode=>['breath','chase','solid'].includes(mode);
+ const staticMode=mode=>['solid','gradient'].includes(mode);
+ for(const [key,label] of Object.entries(modes)){
+  const b=document.createElement('button');b.textContent=label;b.dataset.mode=key;
+  b.onclick=()=>{save(()=>{group().mode=key;group().enabled=true});preview()};
+  modesBox.append(b)
+ }
+ function editValue(input,prop){
+  let previous=null;
+  bindNumber(input,()=>group()[prop],v=>{
+   previous??=structuredClone(getProject());group()[prop]=v;preview();writeNumber(input,v)
+  },cancel=>{if(previous&&!cancel)history(previous);previous=null;compile()})
+ }
+ editValue($('#fxPeriod'),'period');editValue($('#fxGap'),'gap');editValue($('#fxLevel'),'level');
+ $('#fxEnable').onchange=e=>{save(()=>group().enabled=e.target.checked);if(group().enabled)preview()};
+ $('#fxReverse').onchange=e=>{save(()=>group().reverse=e.target.checked);preview()};
+ function drawEffect(){
+  const g=group(),mode=g.mode;
+  $('#fxEnable').checked=g.enabled;$('#fxReverse').checked=g.reverse;
+  $('#fxReverse').parentElement.hidden=!['wave','gradient','chase'].includes(mode);
+  for(const b of modesBox.children)b.setAttribute('aria-pressed',b.dataset.mode===mode);
+  $('#fxGap').closest('label').hidden=mode!=='wave';
+  $('#fxPeriod').closest('label').hidden=staticMode(mode);
+  writeNumber($('#fxPeriod'),g.period);writeNumber($('#fxGap'),g.gap);writeNumber($('#fxLevel'),g.level);
+  const colors=$('#fxColors');colors.replaceChildren();
+  const n=single(mode)?1:g.colors.length;
+  const caption=document.createElement('span');caption.textContent=n===1?'Цвет':'Цвета';colors.append(caption);
+  for(let i=0;i<n;i++){
+   const c=document.createElement('input');c.type='color';c.value=g.colors[i];c.setAttribute('aria-label','Цвет '+(i+1));
+   let old=null;
+   c.oninput=()=>{old??=structuredClone(getProject());g.colors[i]=c.value;compile();preview()};
+   c.onchange=()=>{if(old)history(old);old=null};
+   colors.append(c)
+  }
+  if(n>1){
+   const add=document.createElement('button'),remove=document.createElement('button');
+   add.textContent='+';add.setAttribute('aria-label','Добавить цвет');add.disabled=n>=6;
+   remove.textContent='−';remove.setAttribute('aria-label','Убрать последний цвет');remove.disabled=n<=2;
+   add.onclick=()=>{save(()=>g.colors.push(['#ffcb70','#74edfa','#c466ff'][n%3]));preview()};
+   remove.onclick=()=>{save(()=>g.colors.pop());preview()};
+   colors.append(remove,add)
+  }
+  updateHint()
+ }
+ // The fixture inspector can reassign a single lamp without opening the picker.
+ function inspector(d){
+  const select=$('#fxOwner'),jump=$('#fxJump'),groups=show().groups;
+  const owner=()=>groups.findIndex(g=>g.ids.includes(d.uid));
+  select.replaceChildren(new Option('Без группы',-1),...groups.map((g,i)=>new Option(g.name,i)),new Option('+ Создать группу','new'));
+  select.value=owner();select.title=show().name;
+  select.onchange=()=>{
+   if(select.value==='new'){
+    open();newGroup(false);assign([uid(d)]);return
+   }
+   const target=Number(select.value);
+   if(target>=0)gi=target;
+   assign([uid(d)],target<0);
+   jump.textContent=target<0?'Сценарии →':'К эффекту →'
+  };
+  jump.textContent=owner()<0?'Сценарии →':'К эффекту →';
+  jump.onclick=()=>{
+   if(owner()>=0)gi=owner();
+   open();if(state==='off')run()
+  }
+ }
+ function replace(old,next){
+  for(const s of shows())for(const g of s.groups){
+   const i=g.ids.indexOf(old.uid);if(i!==-1)g.ids[i]=uid(next)
+  }
+ }
+ return {get open(){return isOpen()},get picking(){return picking},get playing(){return state==='run'&&animated},
+  invalidate(){if(state!=='off')force=true},sync,update,inspector,baseColor(d){if(state!=='off'&&tracks.has(d.uid))stop()},replace,pick,tip,done,close,stop}
+}

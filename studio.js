@@ -93,6 +93,7 @@ function fixtureRenderer(house,pool){
   return {a,set:()=>house.setParameter(name+'[0]',a)}
  });
  const mat=material('fixture-shell',`
+ uniform highp sampler2D layoutMap;
  varying vec3 P;
  varying vec4 D;
  uniform vec3 view_position;
@@ -100,16 +101,20 @@ function fixtureRenderer(house,pool){
   vec3 n=normalize(cross(dFdx(P),dFdy(P)));
   float edge=1.-abs(dot(n,normalize(view_position-P)));
   vec3 metal=vec3(.064,.073,.087)*(.94+.6*n.y)+vec3(.13)*pow(edge,3.);
-  gl_FragColor=vec4(D.w>.5?D.xyz+vec3(.028):metal,1.);
+  vec3 result=metal;
+  if(D.w>.5)result=texelFetch(layoutMap,ivec2(1,int(D.w+.5)-1),0).rgb*D.x+vec3(.028);
+  gl_FragColor=vec4(result,1.);
  }`);
  const mesh=new pc.Mesh(device),node=new pc.Entity('OndeLight');
+ mat.setParameter('layoutMap',map);
  const parts=[],colors=[],faces=[];
+ let bindings=[],emitter=0,boost=0;
  function shape(center,x,y,z,radius,height,depth,sides,emission){
-  const start=parts.length/3, rgb=emission||[0,0,0];
+  const start=parts.length/3;
   for(let j=0;j<2;j++)for(let i=0;i<sides;i++){
    const a=(i+.5)*2*Math.PI/sides,k=sides===4?Math.SQRT2:1;
    const point=center.clone().addScaled(x,k*radius*Math.cos(a)).addScaled(z,k*depth*Math.sin(a)).addScaled(y,(j-.5)*height);
-   parts.push(point.x,point.y,point.z);colors.push(...rgb,emission?1:0);
+   parts.push(point.x,point.y,point.z);colors.push(boost,0,0,emission?emitter:0);
   }
   for(let i=0;i<sides;i++){
    const a=start+i,b=start+(i+1)%sides;
@@ -123,7 +128,13 @@ function fixtureRenderer(house,pool){
   const rows=map.lock();let homes=0,waterCount=0,custom=0;
   // Water lamps occupy the first rows so the pool pass reads just those.
   const sorted=list.slice().sort((a,b)=>Number(b.card.scene===4)-Number(a.card.scene===4));
-  sorted.forEach(({d,card,kind,tint,grid,drive})=>{
+  bindings=sorted;
+  let customRow=sorted.filter(entry=>entry.card.scene!==undefined).length;
+  sorted.forEach(entry=>{
+   const {d,card,kind,tint,grid,drive}=entry;
+   const row=card.scene===undefined?customRow++:homes;
+   entry.row=row*16+4;entry.offset=card.scene===undefined?custom*4:-1;
+   emitter=row+1;boost=card.scene===undefined?2.85:2.7;
    const i=custom;
    const scene=card.scene;
    const n=vec(...d.n),angle=d.angle*Math.PI/180,tilt=d.tilt*Math.PI/180;
@@ -170,6 +181,7 @@ function fixtureRenderer(house,pool){
     return;
    }
    custom++;
+   rows.set(tint,entry.row);
    const both=/600-2/.test(card.family);
    buffers[0].a.set([...d.center,kind],4*i);
    buffers[1].a.set([axis.x,axis.y,axis.z,Math.tan(d.beam*Math.PI/360)],4*i);
@@ -208,6 +220,35 @@ function fixtureRenderer(house,pool){
   }
   dirty=true;
  }
+ // Reuse the existing GPU texture for both the emitted light and the luminous faces.
+ // Each frame touches only RGB and IES intensities. No mesh uploads or scene traversal.
+ const rgb=new Float32Array(3);
+ build.paint=sample=>{
+  const rows=map.lock(),tints=buffers[2].a,drives=buffers[5].a;
+  for(const e of bindings){
+   const {row,offset,card,grid,tint,drive}=e;
+   const active=sample&&sample(e.d.uid,rgb);
+   let r=tint[0],g=tint[1],b=tint[2];
+   if(active){
+    if(card.rgb){
+     const level=e.gain;
+     r=rgb[0]*level;g=rgb[1]*level;b=rgb[2]*level
+    }else{
+     const scale=Math.max(rgb[0],rgb[1],rgb[2]);
+     r*=scale;g*=scale;b*=scale
+    }
+   }
+   rows[row]=r;rows[row+1]=g;rows[row+2]=b;
+   if(offset<0)continue;
+   tints[offset]=r;tints[offset+1]=g;tints[offset+2]=b;
+   if(active&&card.rgb&&grid){
+    const peak=Math.max(.001,r,g,b),w=grid.white?Math.min(r,g,b):0;
+    drives[offset]=(r-w)/peak;drives[offset+1]=(g-w)/peak;
+    drives[offset+2]=(b-w)/peak;drives[offset+3]=w/peak
+   }else drives.set(drive,offset)
+  }
+  map.unlock();buffers[2].set();buffers[5].set()
+ };
  return build
 }
 
@@ -318,7 +359,9 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   const title=document.createElement('b'),info=document.createElement('small');
   title.textContent=lampName(d);
   info.textContent=area(d)+' · '+(d.on?d.level+'%':'Выключен')+(card.ies?' · '+modeLabel(d):'');
-  caption.replaceChildren(title,info,productLink(card));caption.hidden=false;
+  if(effects.picking){info.textContent=effects.tip(d);caption.replaceChildren(title,info)}
+  else caption.replaceChildren(title,info,productLink(card));
+  caption.hidden=false;
   const w=caption.offsetWidth,h=caption.offsetHeight;
   caption.style.left=clamp(r.left+r.width/2-w/2,6,innerWidth-w-6)+'px';
   caption.style.top=(r.top<h+12?r.bottom+3:r.top-h-3)+'px'
@@ -335,7 +378,9 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  function change(action){const before=structuredClone(project);action();history(before);render()}
  function travel(from,to){
   if(!from.length)return;
-  dismiss();to.push(project);project=from.pop();persist();render()
+  const editing=effects.open;
+  if(!editing)dismiss();
+  to.push(project);project=from.pop();effects.sync();persist();render()
  }
  $('#undo').onclick=()=>travel(undo,redo);$('#redo').onclick=()=>travel(redo,undo);
  const tune=d=>catalog.get(d.id);
@@ -372,10 +417,10 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
     const drive=card.rgb?[...rgb.map(c=>c-white),white]:[0,0,0,1];
     const intensity=level*(card.scene!==undefined?1:grid?1/peak:clamp(Math.pow(card.watt/18,.34),.57,2.2)/.85);
     const tint=rgb.map(c=>c*intensity);
-    return {d,card,kind,tint,grid,drive}
+    return {d,card,kind,tint,grid,drive,gain:grid?level:intensity}
   }));
   house.setParameter('showBase',project.base?1:0);
-  visualList=list;dirty=true
+  visualList=list;effects?.invalidate();dirty=true
  }
  let visualList=[],lastSettings='';
  function marker(num){
@@ -383,9 +428,9 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   t.onpointerenter=e=>{if(e.pointerType!=='touch')hover(t,num)};
   t.onfocus=()=>{if(t.matches(':focus-visible'))hover(t,num)};
   t.onpointerleave=t.onblur=leaveCard;
-  t.onkeydown=e=>{if(e.key==='Tab'&&!e.shiftKey&&!caption.hidden&&hovered===t){e.preventDefault();caption.querySelector('a').focus()}};
-  t.onpointerdown=e=>{hideCard();if(e.button!==0)return;manual();beginDrag(e,num,t,false)};
-  t.onclick=e=>{if(e.detail===0)inspect(num)};
+  t.onkeydown=e=>{if(e.key==='Tab'&&!e.shiftKey&&!caption.hidden&&hovered===t&&!effects.picking){e.preventDefault();caption.querySelector('a')?.focus()}};
+  t.onpointerdown=e=>{hideCard();if(e.button!==0)return;manual();if(!effects.picking)beginDrag(e,num,t,false)};
+  t.onclick=e=>{if(effects.picking)effects.pick(num);else if(e.detail===0)inspect(num)};
   return t
  }
  let projected=null,point=new pc.Vec3(),ray=new pc.Vec3(),screen=new pc.Vec3();
@@ -464,10 +509,12 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   $('#undo').disabled=!undo.length;$('#redo').disabled=!redo.length;
   document.querySelectorAll('.base').forEach(b=>b.checked=project.base);
   hideCard();
+  effects.sync();
   if(!drawer.hidden&&page)listModels();
   rebuild();tick();for(const t of tags.children)t.classList.remove('located')
  }
  function dismiss(){
+  effects?.close();
   const needsRestore=!!preview;
   pendingProbe=null;
   replaceId=-1;$('#installed').classList.remove('active');aiming=false;selection=-1;moveId=-1;draft=preview=null;
@@ -530,7 +577,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   const d=make(card);
   Object.assign(d,{p:old.p.slice(),n:old.n.slice(),angle:old.angle,level:old.level,on:old.on,color:card.rgb?old.color:null});
   if(d.n[1]>.5&&card.kind===2)d.tilt=old.tilt||35;
-  change(()=>{removeAt(i);items().splice(i,0,d)});
+  change(()=>{effects.replace(old,d);removeAt(i);items().splice(i,0,d)});
   inspect(i);notify('Установлен '+card.id,true)
  }
  function listModels(){
@@ -654,6 +701,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   editor.innerHTML=`
   <div class="r"><h2>${area(d)}</h2><button id="locate" title="Приблизить прибор" aria-label="Приблизить прибор">${icon('M2 12h5m10 0h5M12 2v5m0 10v5M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0')}</button><button id="lampOn"></button><button class="x" aria-label="Закрыть настройки прибора">${xIcon}</button></div>
   <div class="head r"><img src="${card.photo}" alt=""><span><b>${card.id}</b><small>${card.scene!==undefined?'Демонстрационная модель':card.power+' · '+card.volts}</small>${productLink(card).outerHTML}</span></div>
+  <div class="r fxFixture"><label for="fxOwner">Группа</label><select id="fxOwner" aria-label="Группа прибора"></select><button id="fxJump"></button></div>
   <div class="parameters">
   ${[3,4,5].includes(card.scene)?'':adjustment('angle','Поворот',-360,360)}
   ${card.kind===2?adjustment('tilt','Наклон',isGround?1:-15,85):[3,5].includes(card.kind)?adjustment('tilt','Наклон',0,85):''}
@@ -676,10 +724,10 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    $('#placing div').innerHTML='<strong>Куда направить свет?</strong><br>'+(card.kind===2?'Нажмите на фасад, дерево или дорожку':card.kind<3?'Выберите направление на стене':card.kind===4?'Укажите точку на земле':'Нажмите на дерево или фасад')
   };
   $('#reposition').onclick=()=>start(structuredClone(d),i);
-  $('#duplicate').onclick=()=>{const copy=structuredClone(d);delete copy.home;start(copy)};
+  $('#duplicate').onclick=()=>{const copy=structuredClone(d);delete copy.home;delete copy.uid;start(copy)};
   $('#swap').onclick=()=>{page=0;openCatalog();replaceId=i;$('#query').value='';filters[0].click()};
   $('#remove').onclick=()=>{dismiss();change(()=>removeAt(i));notify('Снято · '+lampName(d),true)};
-  const setColor=color=>{d.color=color;d.on=true;d.level||=80};
+  const setColor=color=>{effects.baseColor(d);d.color=color;d.on=true;d.level||=80};
   if(card.rgb){
    $('#autoColor').onclick=()=>{activate();change(()=>setColor(null));updateFields()};
    document.querySelectorAll('[data-hex]').forEach(b=>b.onclick=()=>{activate();change(()=>setColor(b.dataset.hex));updateFields()})
@@ -711,7 +759,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    };
    b.onchange=()=>{if(editStart)history(editStart);editStart=null}
   });
-  updateFields();tags.children[i]?.classList.add('current');
+  effects.inspector(d);updateFields();tags.children[i]?.classList.add('current');
   dirty=true
  }
  function activate(){if(preset===3)sceneBtns[0].click()}
@@ -828,14 +876,15 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  canvas.addEventListener('pointerleave',()=>{if(!drag)pendingProbe=null;if(!drag&&preview){preview=null;rebuild()}});
  window.addEventListener('keydown',e=>{
   if(e.target.matches('.precise'))return;
-  if(e.key==='Escape'){drag=null;dismiss()}
+  if(e.key==='Escape'){if(effects.picking){effects.done();return}drag=null;dismiss()}
   if(e.target.matches('input[type=search],input[type=text],select'))return;
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&selection>=0){e.preventDefault();$('#duplicate').click()}
   if(e.key==='Delete'&&selection>=0)$('#remove').click();
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();$('#redo').click()}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'#redo':'#undo').click()}
  });
+ const effects=createEffects({getProject:()=>project,items,build,tune,area,zoneOf,lampName,isHome,dismiss,hideCard,history,persist,notify,activate,icon,xIcon});
  render();
- return {get inspecting(){return !editor.hidden},get adjusting(){return !!(drag?.started||pendingProbe||editStart)},tick,dismiss}
+ return {effects,get inspecting(){return !editor.hidden||effects.open},get adjusting(){return !!(drag?.started||pendingProbe||editStart)},tick,dismiss}
 }
 
