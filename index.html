@@ -24,7 +24,6 @@ aside{position:fixed;bottom:108px;right:30px;width:315px;border-radius:22px;padd
 aside div{display:flex;align-items:center;justify-content:space-between}h2{margin:0;font-size:18px}#close{padding:6px}
 .zone{margin:19px 0 7px;gap:10px}.zone button{padding:0;width:26px;height:26px;border-radius:50%;background:#ffffff12}.zone svg{width:15px;height:15px}.zone label{flex:auto}
 input[type=color]{width:23px;height:23px;appearance:none;border:none;background:transparent;padding:0;cursor:pointer}input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-webkit-color-swatch{border:1px solid #ffffff55;border-radius:50%}
-input[type=range]{width:100%;accent-color:#ffc256;cursor:pointer;height:5px;margin:0;display:block}output{color:#dedddd;font-size:12px;width:37px;text-align:right}
 #restore{margin-top:14px;font-size:12px;color:#ffd77b;padding:8px 0 1px}#restore:hover{background:none;color:white}
 #loading{background:#0e1114;display:grid;place-content:center;gap:25px;text-align:center;transition:opacity .5s}
 #loading img{width:143px;margin:auto}#loading progress{height:3px;width:230px;accent-color:#ffc256}
@@ -44,7 +43,6 @@ header{top:8px}.brand img{width:79px}nav{top:62px;white-space:nowrap}nav button{
  article{min-width:0}
  .zone{font-size:11px;gap:3px;margin:13px 0 8px}
  .zone label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- .zone output{width:31px;font-size:10px}
  .zone button{width:21px;height:21px}
  h2{font-size:15px}
  .rail{top:22%}
@@ -52,7 +50,7 @@ header{top:8px}.brand img{width:79px}nav{top:62px;white-space:nowrap}nav button{
  #restore{padding:3px 0 1px}
 }
 @media(max-height:540px) and (max-width:700px){nav{top:44px}.brand img{height:38px}.control button{padding:6px}}
-</style><link rel="stylesheet" href="studio.css?v=6"></head>
+</style><link rel="stylesheet" href="studio.css?v=7"></head>
 <body>
 <canvas id="view" aria-label="Вилла в соснах. Вращайте мышью или пальцем, приближайте колесом или двумя пальцами"></canvas>
 <div class="shade"></div>
@@ -71,6 +69,6 @@ header{top:8px}.brand img{width:79px}nav{top:62px;white-space:nowrap}nav button{
 <progress id="bar" aria-label="Загрузка файлов сцены" value="0" max="100"></progress>
 <div class="r"><span id="downloaded">Получаем данные</span><span id="elapsed"></span></div><p id="estimate">Подключаемся к серверу…</p>
 <button id="retry" hidden onclick="location.reload()">Загрузить заново</button></div></div>
-<script src="load.js?v=6" onerror="document.getElementById('stage').textContent='Не удалось подключиться';document.getElementById('retry').hidden=false"></script>
-<script src="pc.js"></script><script src="studio.js?v=6"></script><script src="viewer.js?v=6"></script>
+<script src="load.js?v=7" onerror="document.getElementById('stage').textContent='Не удалось подключиться';document.getElementById('retry').hidden=false"></script>
+<script src="pc.js"></script><script src="studio.js?v=7"></script><script src="viewer.js?v=7"></script>
 </body></html>

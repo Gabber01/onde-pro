@@ -29,12 +29,47 @@ const saved=structuredClone(scenes);
 let preset=0,dirty=true;
 const current=zones.map(()=>new Float32Array(3));
 const sceneBtns=[...$('#scenes').querySelectorAll('button')].slice(0,4);
+function numberBox(id,label,min,max,unit){
+ return '<span class="entry"><input type="text" inputmode="decimal" class="precise" autocomplete="off" role="spinbutton" aria-label="'+label+'" id="'+id+'" aria-valuemin="'+min+'" aria-valuemax="'+max+'" title="От '+min+' до '+max+unit+'"><span aria-hidden="true">'+unit+'</span></span>'
+}
+function writeNumber(input,value){
+ input.setAttribute('aria-valuenow',value);
+ if(document.activeElement!==input)input.value=String(value).replace('.',',')
+}
+function bindNumber(input,read,apply,end=()=>{}){
+ const min=+input.getAttribute('aria-valuemin'),max=+input.getAttribute('aria-valuemax');
+ const parse=()=>{const str=input.value.trim().replace('−','-').replace(',','.').replace(/[°%]$/,'').trim();
+  return /^[+-]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)$/.test(str)?Number(str):NaN};
+ let cancel=false,old=0;
+ input.onfocus=()=>{cancel=false;old=read();input.select()};
+ input.oninput=()=>{
+  const n=parse(),ok=Number.isFinite(n)&&n>=min&&n<=max;
+  input.setAttribute('aria-invalid',!ok);
+  if(ok&&n!==read())apply(n)
+ };
+ input.onblur=()=>{
+  const n=parse();
+  const value=cancel||!Number.isFinite(n)?old:Math.max(min,Math.min(max,n));
+  if(value!==read())apply(value);
+  end(cancel);input.removeAttribute('aria-invalid');writeNumber(input,read())
+ };
+ input.onkeydown=e=>{
+  e.stopPropagation();
+  if(e.key==='Escape'||e.key==='Enter'){e.preventDefault();cancel=e.key==='Escape';input.blur();return}
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+   e.preventDefault();
+   const delta=(e.shiftKey?10:e.altKey?0.1:1)*(e.key==='ArrowUp'?1:-1);
+   input.value=String(Math.min(max,Math.max(min,+(read()+delta).toFixed(3)))).replace('.',',');
+   input.oninput();input.select()
+  }
+ }
+}
 zones.forEach((id,k)=>{
  const section=$('section'),b=document.createElement('article');
- b.innerHTML='<div class="zone"><button title="Включить или выключить" aria-label="Питание · '+labels[k]+'">'+$('#off svg').outerHTML+'</button><label for="'+id+'">'+labels[k]+'</label><output></output><input type=color aria-label="Цвет · '+labels[k]+'"></div><input type=range min=0 max=100 id="'+id+'">';
+ b.innerHTML='<div class="zone"><button title="Включить или выключить" aria-label="Питание · '+labels[k]+'">'+$('#off svg').outerHTML+'</button><label for="'+id+'">'+labels[k]+'</label><input type=color aria-label="Цвет · '+labels[k]+'">'+numberBox(id,'Яркость · '+labels[k],0,100,'%')+'</div>';
  const [c,a]=b.querySelectorAll('input'),toggle=b.querySelector('button');
  let prev=75;
- a.oninput=()=>{saved[preset][k][1]=+a.value;sync()};
+ bindNumber(a,()=>saved[preset][k][1],value=>{saved[preset][k][1]=value;sync()});
  c.oninput=()=>{saved[preset][k][0]=c.value.slice(1);sync()};
  toggle.onclick=()=>{const s=saved[preset][k];if(s[1]){prev=s[1];s[1]=0}else{s[1]=prev}sync()};
  section.append(b);
@@ -44,8 +79,7 @@ function sync(){
  document.querySelectorAll('article').forEach((b,k)=>{
   const [hex,value]=saved[preset][k];
   b.querySelector('input').value='#'+hex;
-  b.querySelector('input[type=range]').value=value;
-  b.querySelector('output').textContent=value+'%';
+  writeNumber(b.querySelector('.precise'),value);
   b.querySelector('button').style.color=value?'#ffcc68':'#999';
  });
  sceneBtns.forEach((b,k)=>b.classList.toggle('on',k===preset));
