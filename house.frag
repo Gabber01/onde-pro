@@ -39,18 +39,49 @@ vec3 glazing(int m,vec3 n,vec3 v){
  vec3 reflected=panorama(reflect(-v,n));
  float fres=.19+.74*pow(1.-abs(dot(v,n)),3.);
  vec3 lit=interior*(vec3(.106,.125,.144)+room*vec3(1.33,1.62,2.02));
- lit+=line*.32*exp(-uv.y*6.);
+
  return mix(lit,reflected*1.18,fres)+reflected*.17;
 }
-float wallBeam(vec3 delta){
- vec3 v=abs(delta);
- float radius=.047+.33*v.y;
- float beam=exp(-1.79*sq(v.x/radius));
- return (beam*3.45*exp(-v.y*.85)+.34*exp(-length(v)*1.65))*exp(-v.z*2.8);
-}
-float uplight(vec3 v){
- float d=dot(v.xz,v.xz);
- return 3.66*exp(-d/sq(.49+v.y*.39)-.335*abs(v.y))+.5*exp(-2.*d);
+// Original lights can move independently. Each row contains position/type,
+// emitted RGB, and the local basis of the luminaire.
+uniform highp sampler2D layoutMap;
+uniform int layoutCount;
+vec3 siteLight(vec3 point,int materialId){
+ vec3 sum=vec3(0.);
+ for(int i=0;i<76;++i){
+  if(i>=layoutCount)break;
+  vec4 src=texelFetch(layoutMap,ivec2(0,i),0);
+  vec3 d=point-src.xyz;
+  float r2=dot(d,d);
+  if(r2>49.)continue;
+  int type=int(src.w);
+  float l=0.;
+  if(type==0){
+   vec3 axis=texelFetch(layoutMap,ivec2(2,i),0).xyz;
+   float along=abs(dot(axis,d));
+   float depth=abs(dot(d,texelFetch(layoutMap,ivec2(3,i),0).xyz));
+   float side2=max(0.,r2-along*along-depth*depth);
+   l=(3.45*exp(-1.79*side2/sq(.047+.33*along)-along*.85)+.34*exp(-sqrt(r2)*1.65))*exp(-depth*2.8);
+  }else if(type==1){
+   float s=dot(d,texelFetch(layoutMap,ivec2(2,i),0).xyz);
+   l=1.37*exp(-.72*s*s-2.3*abs(d.z)-.93*abs(d.y));
+  }else if(type==2){
+   vec3 dir=texelFetch(layoutMap,ivec2(2,i),0).xyz;
+   float h=dot(d,dir);
+   if(h<-.4)continue;
+   float width=.49+.39*max(h,0.);
+   l=(3.66*exp(-max(0.,r2-h*h)/sq(width)-.335*abs(h))+.5*exp(-2.*r2))*(materialId==9?1.18:.82);
+  }else if(type==3){
+   if(d.y>.7)continue;
+   l=2.95*exp(-1.38*length(d.xz))*(1.-smoothstep(-.17,.3,d.y));
+  }else if(type==4){
+   l=.37*exp(-1.24*length(d.xz)-abs(d.y)*3.);
+  }else{
+   l=1.4*exp(-.24*sq(d.x)-2.4*abs(d.z)-2.2*abs(d.y))+.36*exp(-.38*dot(d.xz,d.xz)-.75*abs(d.y));
+  }
+  sum+=texelFetch(layoutMap,ivec2(1,i),0).rgb*l;
+ }
+ return sum;
 }
 void main(){
  vec3 dpdx=dFdx(P),dpdy=dFdy(P);
@@ -59,8 +90,7 @@ void main(){
  float dist=distance(view_position,P);
  if(view_position.y<0. && P.y<.15)discard;
  int m=int(D.z+.5);
- if(m==13 || (showBase<.5 && (m==30 || (m>=24 && m<=27) || m==29)))discard;
- if(m==30)m=12;
+ if(m==13||m>=24)discard;
  if(m>=8 && m<=11 && dist<2.35+noise(gl_FragCoord.xy)*.7) discard;
  if(length(P.xz)>15. && dot(normalize(view_position.xz),normalize(P.xz))>.49 && P.y>.1)discard;
  float jitter=noise(gl_FragCoord.xy)-.5;
@@ -99,41 +129,12 @@ void main(){
  if(m>=8&&m<=11)diffuse=.73+.6*key;
  vec3 ambient=moon*diffuse+vec3(.028,.029,.037);
  vec3 light=vec3(0.);
- if(y<8.){
-  float beam=wallBeam(p-vec3(2.47,2.01,1.04))+wallBeam(p-vec3(9.94,2.01,.75))
-   +wallBeam(P-vec3(-4.61,5.67,.948))+wallBeam(P-vec3(3.16,5.67,.948))
-   +wallBeam(p-vec3(3.53,2.01,-9.73))+wallBeam(p-vec3(10.,2.01,-9.73));
-  light+=wall*beam;
-  float strip=exp(-2.3*abs(z-.61)-.93*abs(y-3.665)-2.5*max(0.,abs(x-6.17)-2.36));
-  float cornice=exp(-abs(z-1.64)*2.6-abs(y-3.71)*3.4);
-  light+=line*(.98*cornice+1.2*strip+.46*exp(-1.65*abs(z-1.42)-1.14*abs(y-3.71)));
-  light+=line*.69*exp(-abs(y-3.55)*1.6-abs(z-.3)*1.7)*step(x,1.57);
-  light+=room*.23*exp(-.66*abs(z-.28)-.43*max(0.,y-2.));
-  light+=room*.27*exp(-.62*abs(z+9.6));
-  light+=line*.54*exp(-1.83*abs(z+9.7)-1.05*abs(y-3.71));
-  float lift=uplight(P-vec3(-6.24,.22,5.97))+uplight(P-vec3(-7.22,.22,5.64))+uplight(P-vec3(10.59,.22,5.69))+uplight(P-vec3(-4.3,.22,7.97))+uplight(p-vec3(11.84,.22,-9.51))+uplight(P-vec3(-11.51,.22,.12));
-  light+=trees*lift*(m==9?1.18:.82);
-  if(m==8||m==9)light+=trees*.89*exp(-.23*distance(P,vec3(10.7,3.,5.))-.55*length(P.xz-vec2(10.7,5.)));
-  if(y<2.2 && z>-.3){
-   float dz=z-3.23;
-   vec2 nearA=vec2(P.x+1.79,dz-clamp(floor(dz/3.6+.5),0.,3.)*3.6);
-   vec2 nearB=vec2(P.x-1.79,dz-1.8-clamp(floor((dz-1.8)/3.6+.5),0.,2.)*3.6);
-   float da=length(nearA),db=length(nearB);
-   light+=path*2.95*(exp(-1.38*da)+exp(-1.38*db))*(1.-smoothstep(.43,.9,y));
-   light+=path*.87*exp(-abs(z-2.54)*2.1-max(0.,x-1.8)*3.);
-   light+=water*.32*exp(-min(abs(P.x-9.),abs(P.x-2.84))*2.8)*step(3.,z)*step(z,13.);
-  }
- }
- light+=addedLight(P,n);
+ light+=room*.23*exp(-.66*abs(z-.28)-.43*max(0.,y-2.));
+ light+=room*.27*exp(-.62*abs(z+9.6));
+ light+=siteLight(P,m)+addedLight(P,n);
  vec3 col=base*(ambient+light)*occ;
  if(m>=16 && m<=20)col=glazing(m,n,v)+light*.139;
  if(m==1||m==12||m==23)col+=panorama(reflect(-v,n))*.21*(.35+.65*abs(n.y));
- if(m==24)col=wall*2.4;
- if(m==25)col=line*2.;
- if(m==26)col=trees*2.;
- if(m==27)col=path*2.7;
- if(m==28)col=water*2.;
- if(m==29)col=line*2.6;
  col=mix(col,vec3(.073,.104,.158)*twilight,smoothstep(23.,54.,dist)*.67);
  col=min(col,vec3(.72))+.28*(1.-exp(-max(vec3(0.),col-.72)*3.6));
  gl_FragColor=vec4(col+vec3(.009,.013,.019)+jitter*.018,1.);

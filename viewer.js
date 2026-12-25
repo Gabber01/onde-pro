@@ -1,8 +1,7 @@
 async function unpack(path,size){
  if(!window.DecompressionStream)throw Error('Для 3D-просмотра обновите браузер');
- const r=await fetch(path);
- if(!r.ok)throw Error('Не удалось загрузить '+path);
- const data=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ const r=await boot.blob(path);
+ const data=await new Response(r.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
  if(data.byteLength!==size)throw Error('Повторите загрузку страницы');
  return data;
 }
@@ -69,7 +68,7 @@ function add(name,p,uv,i,mat,layer=0){
  e.addComponent('render',{meshInstances:[item],layers:[layer]});app.root.addChild(e);
 }
 async function tex(url,max){
- const img=new Image();img.src=url;await img.decode();
+ const img=new Image();img.src=URL.createObjectURL(await boot.blob(url));try{await img.decode()}finally{URL.revokeObjectURL(img.src)}
  let source=img;
  if(img.width>max){
   const small=document.createElement('canvas');small.width=max;small.height=Math.round(img.height*max/img.width);
@@ -102,6 +101,8 @@ varying vec3 P;
 uniform sampler2D reflection;
 uniform vec2 pixels;
 uniform float seconds;
+uniform highp sampler2D layoutMap;
+uniform int poolCount;
 uniform vec3 water;
 uniform vec3 view_position;
 void main(){
@@ -111,10 +112,14 @@ void main(){
  vec2 q=vec2(uv.x,1.-uv.y)+vec2(b*.0015,a*.004);
  vec3 reflected=texture2D(reflection,clamp(q,.003,.997)).rgb;
  float facing=normalize(view_position-P).y;
- float z=P.z-4.4;
- float distanceToLight=length(vec2(8.99-P.x,z-2.45*clamp(floor(z/2.45+.5),0.,3.)));
- float edge=min(min(8.9-P.x,P.x-2.96),min(P.z-3.4,12.8-P.z));
- vec3 glow=water*(.093+.37*exp(-distanceToLight*1.94)+.067*exp(-edge*4.))*(1.+.08*a+.025*b);
+ vec3 glow=vec3(0.);
+ for(int i=0;i<36;++i){
+  if(i>=poolCount)break;
+  vec2 delta=P.xz-texelFetch(layoutMap,ivec2(0,i),0).xz;
+  vec3 c=texelFetch(layoutMap,ivec2(1,i),0).rgb;
+  glow+=c*(.024+.37*exp(-length(delta)*1.94)+.055*exp(-abs(delta.y)*.6-abs(delta.x)*4.));
+ }
+ glow*=1.+.08*a+.025*b;
  vec3 c=mix(reflected*.94,glow+vec3(.013,.039,.045),.18+.66*facing)+glow*.55;
  gl_FragColor=vec4(c,1.);
 }`;
@@ -126,6 +131,15 @@ function frame(k){
  return v
 }
 const state=frame(0),goal=frame(0);
+let focusWeight=0,focused=false,raised=0;
+function focusLamp(d){
+ manual();focused=true;
+ const [x,y,z]=d.center;
+ const wall=Math.abs(d.n[1])<.5;
+ let az=wall?Math.atan2(d.n[0],d.n[2]):z< -8?Math.PI:Math.abs(x)>10?Math.sign(x)*1.35:.1;
+ az+=Math.round((state[0]-az)/(2*Math.PI))*2*Math.PI;
+ Object.assign(goal,[az,wall?.07:.39,innerWidth<760?9:10,x,Math.max(1,y),z]);
+}
 state[0]+=.34;state[2]+=2;state[1]+=.08;
 let spin=false,active=0;
 const buttons=[...document.querySelectorAll('#views button')];
@@ -133,7 +147,7 @@ window.addEventListener('resize',()=>{if(active>=0)buttons[active].click()});
 function setSpin(value){spin=value;$('#orbit').classList.toggle('on',spin);dirty=true}
 function indicate(k){active=k;buttons.forEach((b,i)=>b.classList.toggle('on',i===k))}
 buttons.forEach((b,k)=>b.onclick=()=>{
- setSpin(false);indicate(k);
+ focused=false;setSpin(false);indicate(k);
  const end=frame(k);end[0]+=Math.round((state[0]-end[0])/(2*Math.PI))*2*Math.PI;
  Object.assign(goal,end);
 });
@@ -165,10 +179,10 @@ canvas.onpointermove=e=>{
 };
 canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=e=>touches.delete(e.pointerId);
 document.onkeydown=e=>{if(e.key==='Escape'&&!panel.hidden)$('#close').click();if(e.key==='Home')buttons[0].click()};
-if(innerWidth<760||matchMedia('(pointer:coarse)').matches)$('.hint').textContent='Вращайте пальцем · Масштаб меняйте двумя пальцами';
+if(innerWidth<760||matchMedia('(pointer:coarse)').matches)$('.hint').textContent='Коснитесь прибора для настройки · Двумя пальцами меняйте масштаб';
 async function load(){
  const [model,ao,code,forest,atlas,lawn]=await Promise.all([
- unpack('villa.bin',39775456),unpack('ground.bin',262144),fetch('house.frag').then(r=>r.text()),tex('forest.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
+ unpack('villa.bin',39775456),unpack('ground.bin',262144),fetch('house.frag?v=3').then(r=>r.text()),tex('forest.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
  const [n,count]=new Uint32Array(model,0,2);
  const pixels=new pc.Texture(device,{width:512,height:512,format:pc.PIXELFORMAT_R8,mipmaps:true});
  pixels.lock().set(new Uint8Array(ao));pixels.unlock();
@@ -188,13 +202,14 @@ async function load(){
  // Separate the original fixture housings from the metalwork of the house.
  for(let j=0;j<n;j++)if(props[j*4+2]===12&&j>=12248)props[j*4+2]=30;
  add('Blender scene',vertices,props,indices,house);
- studio=createStudio(house,products,vertices,props,indices);
+ const originals=await fetch('lamps.json').then(r=>r.json());
  const sky=material('pine-sky',code.slice(0,code.indexOf('vec3 glazing'))+`
  void main(){vec3 d=normalize(P-view_position);vec3 c=panorama(d);
  gl_FragColor=vec4(c,1.);}`);
  sky.setParameter('forest',forest);sky.setParameter('twilight',1.0);
  add('Sky',[-85,-85,-85,85,-85,-85,85,85,-85,-85,85,-85,-85,-85,85,85,-85,85,85,85,85,-85,85,85],new Float32Array(32),[0,1,2,0,2,3,4,5,6,4,6,7,0,1,5,0,5,4,2,3,7,2,7,6,0,3,7,0,7,4,1,2,6,1,6,5],sky);
- const pool=material('pool',waterShader);pool.setParameter('reflection',rt);
+ const pool=material('pool',waterShader);
+ studio=createStudio(house,products,vertices,props,indices,originals,pool);pool.setParameter('reflection',rt);
  add('Pool',[2.96,.092,12.8,8.9,.092,12.8,8.9,.092,3.4,2.96,.092,3.4],new Float32Array(16),[0,1,2,0,2,3],pool,waterLayer.id);
  let elapsed=0;
  app.on('update',dt=>{
@@ -207,12 +222,17 @@ async function load(){
    if(Math.abs(state[i]-goal[i])>.0002)moving=true;
   }
   const [az,el,r0,x0,y,z0]=state,cs=Math.cos(az),sn=Math.sin(az);
-  const shift=clamp((.88-cs)*1.13,0,1),s=shift*shift*(3-2*shift);
+  const lift=innerWidth<=760&&innerHeight>540&&studio.inspecting?.155:0;
+  focusWeight+=((focused?1:0)-focusWeight)*motion;
+  raised+=(lift-raised)*motion;
+  if(Math.abs(lift-raised)>.0001||Math.abs((focused?1:0)-focusWeight)>.001)moving=true;
+  const shift=clamp((.88-cs)*1.13,0,1),s=shift*shift*(3-2*shift)*(1-focusWeight);
   const z=z0*(1-s)-4.45*s,x=x0*(1-s);
-  const r=Math.max(r0,8+8*s+3*Math.abs(sn));
+  const r=Math.max(r0,(8+8*s+3*Math.abs(sn))*(1-focusWeight));
   const h=Math.max(.65,y+r*Math.sin(el)),a=x+r*Math.cos(el)*sn,b=z+r*Math.cos(el)*cs;
-  cam.setPosition(a,h,b);cam.lookAt(x,y,z);
-  mirror.setPosition(a,.184-h,b);mirror.lookAt(x,.184-y,z);
+  const lookY=y-2*r*raised*Math.tan(cam.camera.fov*Math.PI/360);
+  cam.setPosition(a,h,b);cam.lookAt(x,lookY,z);
+  mirror.setPosition(a,.184-h,b);mirror.lookAt(x,.184-lookY,z);
   const blend=1-Math.exp(-dt*8);
   zones.forEach((zone,i)=>{
    const [hex,intensity]=saved[preset][i],c=current[i];
@@ -221,15 +241,15 @@ async function load(){
     c[j]+=(want-c[j])*blend;
     if(Math.abs(c[j]-want)>.001)moving=true
    }
-   house.setParameter(zone,i<4&&!studio.base?studio.dark:c)
+   house.setParameter(zone,c)
   });
   studio.tick();
-  pool.setParameter('water',current[4]);pool.setParameter('pixels',[device.width,device.height]);pool.setParameter('seconds',elapsed);
+  pool.setParameter('pixels',[device.width,device.height]);pool.setParameter('seconds',elapsed);
   const visible=cam.camera.worldToScreen(new pc.Vec3(5.9,.1,8));
   if(dirty||moving||visible.z>0&&visible.x>-180&&visible.y<innerHeight+200&&visible.x<innerWidth+180 && Math.floor(elapsed*30)!==Math.floor((elapsed-dt)*30))app.renderNextFrame=true;
   dirty=moving;
  });
- app.once('postrender',()=>{$('#loading').style.opacity=0;$('#loading').style.pointerEvents='none';$('#loading').ontransitionend=()=>$('#loading').hidden=true});
+ app.once('postrender',boot.done);
  app.start()
 }
-load().catch(e=>{$('#loading span').textContent=e.message;console.error(e)});
+load().catch(e=>{boot.fail('Не удалось открыть сцену. '+e.message);console.error(e)});

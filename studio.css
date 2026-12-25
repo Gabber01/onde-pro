@@ -97,3 +97,98 @@ canvas.cross{cursor:crosshair}
 #inspector #photoMode{white-space:nowrap}
 #inspector #photoMode:has(+a){color:#a3efda}
 #inspector #optic{max-width:70%}
+
+#loading{z-index:20;background:radial-gradient(ellipse at top,#202830,#0d1014 68%);gap:32px}
+#loading .loadBox{width:min(380px,85vw);color:#c6c9cd;font-size:13px;font-variant-numeric:tabular-nums}
+#loading #stage{color:#fff;font-size:17px}
+#loading #pct{color:#ffcf77;font-size:20px}
+#loading progress{width:100%;height:6px;appearance:none;border:none;background:#ffffff17;display:block;border-radius:6px;overflow:hidden;margin:12px 0 10px}
+#bar::-webkit-progress-bar{background:transparent}
+#bar::-webkit-progress-value{background:#ffd075;transition:width .16s}
+#bar::-moz-progress-bar{background:#ffd075}
+#estimate{min-height:18px;margin:20px 0 0;color:#f4f5f5}
+#loading.failed #estimate{color:#ffc2ad}#retry{background:#ffce6b;color:#191919;font-weight:700;margin-top:20px}
+#installed{background:#111519ec;border:1px solid #ffffff30;color:#eee;font-size:13px;gap:8px;padding:12px 15px}
+#installed b{color:#ffd47a}
+#installed.active{background:#fff;color:#121416}#installed.active b{color:#825608}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}
+#kit .glass{background:#0f1215da}
+#kit #markers.on{color:#ffda89;background:#ffffff1e}
+#kit button:disabled{opacity:.4}
+#hoverName{position:fixed;z-index:9;pointer-events:none;color:#fff;font-size:13px;font-weight:700;padding:11px 15px;background:#0a0f14f5;border:1px solid #ffffff40;border-radius:13px;box-shadow:0 6px 26px #0007;max-width:91vw}
+#hoverName small{display:block;font-size:11.5px;margin-top:4px;color:#ffd588;font-weight:400}
+#tags .tag{height:27px;width:27px;background:none;color:transparent;border:none;box-shadow:none;outline-offset:2px}
+#tags .tag:before{content:'';position:absolute;width:6px;height:6px;border-radius:100%;box-shadow:0 1px 5px #000b;background:#ffe9b0;border:1px solid #fff;opacity:.75}
+#tags .tag.dim:before{background:#15171b}
+#tags .tag.mine:before{background:#5cd2ff;width:9px;height:9px}
+#tags .tag:is(:hover,:focus-visible,.current,.located,.preview),#tags.numbered .tag{color:white;background:#11161edb;border:1px solid #ffffffba;box-shadow:0 0 0 3px #0002;z-index:1;width:24px;height:24px}
+#tags .tag:is(:hover,:focus-visible,.current,.located,.preview):before,#tags.numbered .tag:before{display:none}
+#tags .tag:is(.located,.current,:hover,:focus-visible){z-index:2;background:#ffce6a;color:#171717;box-shadow:0 0 0 5px #ffce6a44}
+#tags .tag.preview{border:2px dashed #ffcc64}
+#tags.placing .tag:not(.preview){opacity:.23}
+#tags .tag{transition:none}
+#inspector .aux{margin-bottom:15px}
+#inspector .aux button{padding:9px 10px;font-size:12px;background:#ffffff0f;border:1px solid #ffffff1a}
+#inspector .aux #swap{color:#ffda89;flex:1}#inspector .aux #remove{color:#ffb6a2}
+#inspector .aux button:hover,#drawer .inventoryRow button:hover{background:#ffffff21}
+#inspector .aux svg{width:16px;height:16px}
+#notice button{padding:5px 9px;color:#ffda89;pointer-events:auto}
+#drawer .inventoryRow{display:flex;align-items:center;border-bottom:1px solid #ffffff15}
+#drawer .inventoryRow .model{flex:1;min-width:0;border:0;padding-block:10px}
+#drawer .inventoryRow img{width:32px;height:32px;margin-right:3px}
+#drawer .inventoryRow .rowAction{font-size:11px;color:#aaa;background:#ffffff0c;padding:7px 8px}
+#drawer .inventoryRow .lit{color:#ffe3a0;background:#ffbb331a}
+#drawer .rowDelete{padding:8px;margin-left:2px;color:#bbb}
+#drawer .rowDelete svg{width:15px}
+#drawer .rowDelete:hover{color:#ffb19f}
+#drawer #inventory{margin-top:9px;justify-content:initial;gap:0}
+#drawer #inventory button{font-size:12px;color:#bdbfc1;flex:1;padding:8px 5px;border-bottom:2px solid #ffffff15;border-radius:0}
+#drawer #inventory .selected{color:#ffd281;border-color:#ffca6b}
+#drawer #zoneFilter{min-width:0;flex:1;padding:7px 4px}
+#projectActions button{white-space:nowrap;padding:8px 6px}
+#drawer #projectActions button{flex:none;padding:8px 7px}
+#swapTitle,.empty{color:#ffdc95;margin:8px 5px 12px;font-size:12px}
+#drawer .model span{min-width:0}
+#inspector #autoColor{font-size:12px}
+@media(max-width:760px){
+ #kit #installed{font-size:12px;padding:9px 10px;gap:5px}
+ #kit .glass{padding:2px}
+ #kit .glass button{padding:7px}
+ #inspector,#inspector.right{max-height:43dvh}
+ #tags .tag{width:30px;height:30px}
+ #tags .tag:before{width:8px;height:8px}
+ #inspector .ops{margin:8px 0}
+ #inspector .aux{margin-bottom:7px}
+}
+@media(max-width:365px){#kit #installed{padding:9px 6px;font-size:11px}#kit .glass button{padding:6px}#kit #catalog{gap:4px;padding:10px}}
+
+
+#inspector #locate{padding:7px;margin-left:auto;color:#ddd}
+#tags.clean .tag:not(.preview):not(.current):not(.located){opacity:0;pointer-events:none}
+#tags .tag.current:not(.preview){pointer-events:auto}
+#tags.placing .tag.current{pointer-events:none}
+#kit #installed.active,#kit #catalog.on{box-shadow:0 0 0 1px #ffffff55}
+#kit #installed.active ~ .glass{opacity:1}
+#kit:has(#installed.active) #catalog{background:#ffca59}
+#kit:has(#installed.active) #catalog:hover{background:#ffda8d}
+#drawer .cap{position:relative}
+#models .inventoryRow .model img{height:32px}
+#models .inventoryRow .model:has(img[src^="data:image"]) img,#inspector .head img[src^="data:image"]{padding:3px}
+#inspector .ops button{padding:10px 6px}
+#inspector .head b{overflow-wrap:anywhere}
+@media(max-width:760px) and (min-height:541px){
+ #inspector,#inspector.right{bottom:8px;max-height:46dvh}
+ body:has(#inspector:not([hidden])) footer{display:none}
+ #inspector .head{margin:3px 0 5px}
+ #inspector .r>h2{font-size:15px}
+ #inspector .adjustment{margin:9px 0}
+ #inspector .adjustment input{margin-top:6px}
+ #inspector .aux{margin-bottom:10px}
+ body:has(#inspector:not([hidden])) #notice{bottom:auto;top:180px;max-width:calc(100vw - 25px)}
+ #notice{font-size:12px}
+}
+@media(max-height:620px) and (min-width:761px){.hint{display:none}}
+
+#drawer #photoLoad{color:#ffcf79;padding:2px 16px 10px}
+#loading .loadBox{font-size:13px}
+#inspector #photoMode:only-child{color:#ccc}

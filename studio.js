@@ -52,7 +52,9 @@ function sitePicker(pos,props,indices){
   return {pos:p,normal,m:face.m,near};
  }
 }
-function fixtureRenderer(house){
+function fixtureRenderer(house,pool){
+ const map=new pc.Texture(device,{width:4,height:76,mipmaps:false,format:pc.PIXELFORMAT_RGBA32F,minFilter:pc.FILTER_NEAREST,magFilter:pc.FILTER_NEAREST});
+ house.setParameter('layoutMap',map);pool.setParameter('layoutMap',map);
  const buffers=['originType','axisSpread','tintLength','mounting','gridIES','driveIES'].map(name=>{
   const a=new Float32Array(32*4);
   return {a,set:()=>house.setParameter(name+'[0]',a)}
@@ -85,7 +87,12 @@ function fixtureRenderer(house){
  const vec=(...a)=>new pc.Vec3(...a);
  function build(list){
   parts.length=colors.length=faces.length=0;
-  list.forEach(({d,card,kind,tint,grid,drive},i)=>{
+  const rows=map.lock();let homes=0,waterCount=0,custom=0;
+  // Water lamps occupy the first rows so the pool pass reads just those.
+  const sorted=list.slice().sort((a,b)=>Number(b.card.scene===4)-Number(a.card.scene===4));
+  sorted.forEach(({d,card,kind,tint,grid,drive})=>{
+   const i=custom;
+   const scene=card.scene;
    const n=vec(...d.n),angle=d.angle*Math.PI/180,tilt=d.tilt*Math.PI/180;
    const ground=n.y>.5;
    const up=ground?vec(0,0,-1):vec(0,-1,0);
@@ -102,6 +109,34 @@ function fixtureRenderer(house){
    const high=kind===4?(card.family==='BW'?1:.60):0;
    const center=vec(...d.p).addScaled(n,high|| (kind===2?Math.max(.16,size*.66):ground?.025:kind===1?.061:.099));
    d.center=[center.x,center.y,center.z];
+   if(scene!==undefined){
+    const x=vec(1,0,0),y=vec(0,1,0),z=vec(0,0,1);
+    if(scene===4||scene===5)center.set(...d.p);
+    if(scene===2)center.y=d.p[1]+.22;
+    if(scene===1&&d.mount)center.set(...d.mount);
+    d.center=[center.x,center.y,center.z];
+    const direction=scene===1?across:axis;
+    rows.set([...d.center,scene,...tint,0,direction.x,direction.y,direction.z,0,...d.n,0],16*homes++);
+    const lit=tint.map(v=>v*2.7);
+    if(scene===4){
+     waterCount++;shape(center,x,y,z,.03,.028,.122,4,lit)
+    }else if(scene===5){
+     shape(center,x,y,z,.058,.026,.058,12,lit)
+    }else if(scene===2){
+     shape(center.clone().addScaled(y,-.11),x,y,z,.098,.22,.098,12);
+     shape(center,x,y,z,.094,.012,.094,12,lit)
+    }else if(scene===3){
+     shape(center.clone().addScaled(y,-.27),x,y,z,.047,.65,.051,4);
+     shape(center.clone().addScaled(y,.045),x,y,z,.118,.048,.06,4);
+     shape(center,x,y,z,.081,.034,.05,4,lit)
+    }else{
+     const halfWidth=scene===1?.455:.072,hh=scene===1?.032:.152,depth=scene===1?.039:.073;
+     shape(center,across,axis,front,halfWidth,2*hh,depth,4);
+     for(const sign of scene===1?[1]:[-1,1])shape(center.clone().addScaled(axis,hh*sign),across,axis,front,halfWidth*.94,.012,depth*.96,4,lit)
+    }
+    return;
+   }
+   custom++;
    const both=/600-2/.test(card.family);
    buffers[0].a.set([...d.center,kind],4*i);
    buffers[1].a.set([axis.x,axis.y,axis.z,Math.tan(d.beam*Math.PI/360)],4*i);
@@ -128,7 +163,8 @@ function fixtureRenderer(house){
    }
   });
   buffers.forEach(b=>b.set());
-  house.setParameter('fixtureCount',list.length);
+  map.unlock();house.setParameter('layoutCount',homes);pool.setParameter('poolCount',waterCount);
+  house.setParameter('fixtureCount',custom);
   node.enabled=!!list.length;
   if(list.length){
    mesh.setPositions(parts);mesh.setUvs(0,colors,4);mesh.setIndices(faces);mesh.update();
@@ -142,42 +178,91 @@ function fixtureRenderer(house){
  return build
 }
 
-function createStudio(house,products,vertices,props,indices){
- const pick=sitePicker(vertices,props,indices),build=fixtureRenderer(house);
+function createStudio(house,products,vertices,props,indices,originals,pool){
+ const pick=sitePicker(vertices,props,indices),build=fixtureRenderer(house,pool);
  const catalog=new Map(products.map(c=>[c.id,c]));
  const modes=['Фасад','Фасад · линия','Фасад и сад · прожектор','Сад · грунтовый','Сад · боллард','Сад · линия'];
- const key='onde.villa.layout.v1',limit=32;
+ const templates=['Двустороннее бра','Линейный светильник','Подсветка дерева','Боллард','Светильник бассейна','Светильник под свесом'].map((id,scene)=>{
+  const kind=[0,1,3,4,8,9][scene],zone=[0,1,2,3,4,1][scene];
+  const symbol=['M10 9h12v14H10z M10 5l-3-3m15 3 3-3M10 27l-3 3m15-3 3 3','M3 11h26v6H3z M7 21v5m9-5v5m9-5v5','M9 22h14v5H9z M8 17l-4-9m12 9V4m8 13 4-9','M12 10h8v19h-8z M7 5h18v5H7z M7 14l-3 4m21-4 3 4','M4 19q3-3 6 0t6 0t6 0t6 0M4 25q3-3 6 0t6 0t6 0t6 0M10 6h12v7H10z','M3 6h26M10 6v6h12V6M9 17l-4 9m11-9v9m7-9 4 9'][scene];
+  const photo='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="'+symbol+'" fill="none" stroke="#ffd477" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>');
+  const c={id,scene,kind,zone,photo,family:'Вилла',rgb:true,span:.15,lens:[],watt:18,power:'Эскиз',volts:'Вилла'};
+  catalog.set(id,c);return c
+ });
+ const key='onde.villa.layout.v2',limit=32;
  const undo=[],redo=[];
- let aiming=false,project={base:true,items:[]},selection=-1,draft=null,preview=null,moveId=-1,showTags=true,filter=0,page=0,editStart;
+ function initial(index){
+  const [t,x,y,z,r]=originals[index],side=r?-1:1;
+  const p=[x,y,z],n=t===0||t===1?[0,0,side]:[0,1,0];
+  if(t===0)p[2]-=.099*side;
+  if(t===1)p[2]-=.061;
+  if(t===2)p[1]-=.22;
+  if(t===3)p[1]-=.60;
+  return {id:templates[t].id,p,n,angle:0,tilt:0,level:100,on:true,color:null,beam:30,home:index}
+ }
+ function defaults(){return originals.map((_,i)=>initial(i))}
+ const isHome=d=>Number.isInteger(d.home);
+ const zoneOf=(d,c=catalog.get(d.id))=>c.zone??(c.kind===2&&d.n[1]>.5?2:[0,1,0,2,3,2][c.kind]);
+ const area=d=>['Фасад','Карнизы','Сад','Дорожка','Бассейн'][zoneOf(d)];
+ const displayNo=d=>isHome(d)?d.home+1:originals.length+items().filter(x=>!isHome(x)).indexOf(d)+1;
+ const lampName=d=>d.id+(isHome(d)?' · '+(d.home+1):'');
+ let aiming=false,project={base:true,items:defaults()},selection=-1,draft=null,preview=null,moveId=-1,showTags=false,filter=0,page=0,editStart;
+ let replaceId=-1,group='Все',showRemoved=false;
  try{
-  const old=JSON.parse(localStorage.getItem(key));
-  if(old&&typeof old.base==='boolean'&&Array.isArray(old.items)&&old.items.length<=limit&&old.items.every(d=>catalog.has(d.id)&&[d.p,d.n].every(a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite))&&[d.angle,d.tilt,d.beam,d.level].every(Number.isFinite)&&(!d.color||/^#[a-f0-9]{6}$/i.test(d.color))))project=old
+  const old=JSON.parse(localStorage.getItem(key)||localStorage.getItem('onde.villa.layout.v1'));
+  if(old&&typeof old.base==='boolean'&&Array.isArray(old.items)&&old.items.filter(d=>!isHome(d)).length<=limit&&old.items.length<=76&&old.items.every(d=>catalog.has(d.id)&&[d.p,d.n].every(a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite))&&[d.angle,d.tilt,d.beam,d.level].every(Number.isFinite)&&(!d.color||/^#[a-f0-9]{6}$/i.test(d.color)))){
+   if(!localStorage.getItem(key))old.items.push(...defaults());
+   project=old
+  }
  }catch{}
  const icon=path=>'<svg viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
  const xIcon=icon('M6 6l12 12M6 18 18 6');
- const baseControl='<label class="baseRow">Исходная подсветка участка<input type="checkbox" class="base" role="switch"></label>';
+ const baseControl='<label class="baseRow">Показать исходные приборы<input type="checkbox" class="base" role="switch"></label>';
  canvas.insertAdjacentHTML('afterend','<div id="tags"></div>');
  document.body.insertAdjacentHTML('beforeend',`
  <div id="kit">
- <button id="catalog">${icon('M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 17.5h7m-3.5-3.5v7')}Каталог</button>
+ <button id="catalog">${icon('M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 17.5h7m-3.5-3.5v7')}Каталог</button><button id="installed">На участке <b id="total"></b></button>
  <div class="glass">
  <button title="Отменить" id="undo" aria-label="Отменить">${icon('M4 10l5-5M4 10l5 5M4 10h11a5 5 0 010 10h-4')}</button>
  <button title="Повторить" id="redo" aria-label="Повторить">${icon('M20 10l-5-5M20 10l-5 5M20 10H9a5 5 0 000 10h4')}</button>
- <button id="markers" title="Показать или скрыть метки" aria-label="Метки приборов">${icon('M12 22S4 14 4 9a8 8 0 1116 0c0 5-8 13-8 13zM15 9a3 3 0 11-6 0 3 3 0 016 0z')}<span id="total">0</span></button></div></div>
+ <button id="markers" title="Метки, чистый вид или номера" aria-label="Метки приборов">${icon('M12 22S4 14 4 9a8 8 0 1116 0c0 5-8 13-8 13zM15 9a3 3 0 11-6 0 3 3 0 016 0z')}<span class="sr">Метки</span></button></div></div>
  <div id="drawer" hidden><div class="cap">
  <div class="tabs r"><button id="pickTab">Светильники</button><button id="myTab">На участке</button><button aria-label="Закрыть каталог" class="x">${xIcon}</button></div>
- <div id="searchBox"><input id="query" type="search" placeholder="Серия, артикул или мощность" aria-label="Найти светильник">
+ <div id="swapTitle" hidden></div><div id="searchBox"><input id="query" type="search" placeholder="Серия, артикул или мощность" aria-label="Найти светильник">
  <div class="r" id="filters"><button class="on">Все</button><button>Фасад</button><button>Сад</button><button>IES</button></div>
  <small id="matches"></small></div>
- <div id="projectActions" class="r" hidden><button id="bill">Скачать список</button><button id="clearMine">Убрать мои</button></div>
- </div><div id="models"></div>${baseControl}</div>
- <div id="inspector" hidden></div>
+ <div id="projectActions" class="r" hidden><select id="zoneFilter" aria-label="Зона"></select><button id="bill">Список ↓</button><button id="clearMine">Убрать мои</button></div>
+ <div id="inventory" hidden class="r"><button id="placed">Установлены</button><button id="removed">Снятые</button></div></div><small id="photoLoad" role="status" hidden></small><div id="models"></div>${baseControl}</div>
+ <div id="inspector" hidden></div><div id="hoverName" hidden role="tooltip"></div>
  <div id="placing" hidden><div></div><button>Отмена</button></div><div id="notice" role="status" hidden></div>`);
  const drawer=$('#drawer'),editor=$('#inspector'),tags=$('#tags'),hint=$('.hint'),placing=$('#placing');
  let eventTimer;
- function notify(msg){
-  clearTimeout(eventTimer);$('#notice').hidden=false;$('#notice').textContent=msg;
-  eventTimer=setTimeout(()=>$('#notice').hidden=true,2400)
+ function notify(msg,undoable=false){
+  clearTimeout(eventTimer);const bar=$('#notice');bar.hidden=false;bar.textContent=msg;
+  if(undoable){
+   const back=document.createElement('button');back.textContent='Вернуть';back.onclick=()=>$('#undo').click();bar.append(back)
+  }
+  eventTimer=setTimeout(()=>bar.hidden=true,undoable?5000:2600)
+ }
+ function removeAt(i){
+  const d=items().splice(i,1)[0];
+  if(isHome(d)){
+   (project.removed??={})[d.home]=d
+  }else{
+   const bin=project.bin??=[];bin.unshift(d);bin.length=Math.min(bin.length,32)
+  }
+ }
+ const caption=$('#hoverName');
+ function hover(tag,i){
+  const d=items()[i];if(!d||draft||drag||tag.hidden)return;
+  const r=tag.getBoundingClientRect();
+  caption.textContent=lampName(d);
+  const info=document.createElement('small');
+  info.textContent=area(d)+' · '+(d.on?d.level+'%':'Выключен')+(tune(d).ies?' · '+modeLabel(d):'');
+  caption.append(info);caption.hidden=false;
+  const w=caption.offsetWidth;
+  caption.style.left=clamp(r.left+r.width/2-w/2,6,innerWidth-w-6)+'px';
+  caption.style.top=(r.top<80?r.bottom+4:r.top-caption.offsetHeight-4)+'px'
  }
  function items(){return project.items}
  function history(before){
@@ -200,6 +285,7 @@ function createStudio(house,products,vertices,props,indices){
  function cardMessage(c){return c.ies?'Угол без IES':'Эскиз без IES'}
  function modeLabel(d){
   const c=tune(d),grid=c.ies?.options[d.beam];
+  if(c.scene!==undefined)return 'Прибор виллы';
   if(!grid)return cardMessage(c);
   return !c.rgb?'IES · W':grid.white?'IES · RGBW':'IES · RGB';
  }
@@ -215,9 +301,9 @@ function createStudio(house,products,vertices,props,indices){
  function rebuild(){
   const list=items().slice();
   if(preview)list[moveId<0?list.length:moveId]=preview;
-  build(list.map(d=>{
+  build(list.filter(d=>!isHome(d)||project.base).map(d=>{
     const card=tune(d),kind=typeOf(card);
-    const zone=card.kind===2&&d.n[1]>.5?2:[0,1,0,2,3,2][card.kind],s=saved[preset][zone];
+    const zone=zoneOf(d,card),s=saved[preset][zone];
     const hex=card.rgb?(d.color?.slice(1)||s[0]):'ffe2ad';
     const grid=card.ies?.options[d.beam];
     const level=!d.on||preset===3?0:d.level*.01*s[1]*.01;
@@ -225,7 +311,7 @@ function createStudio(house,products,vertices,props,indices){
     const peak=Math.max(...rgb,.001);
     const white=grid?.white?Math.min(...rgb):0;
     const drive=card.rgb?[...rgb.map(c=>c-white),white]:[0,0,0,1];
-    const intensity=level*(grid?1/peak:clamp(Math.pow(card.watt/18,.34),.57,2.2)/.85);
+    const intensity=level*(card.scene!==undefined?1:grid?1/peak:clamp(Math.pow(card.watt/18,.34),.57,2.2)/.85);
     const tint=rgb.map(c=>c*intensity);
     return {d,card,kind,tint,grid,drive}
   }));
@@ -235,7 +321,8 @@ function createStudio(house,products,vertices,props,indices){
  let visualList=[],lastSettings='';
  function marker(num){
   const t=document.createElement('button');t.className='tag';
-  t.onpointerdown=e=>{if(e.button!==0)return;manual();beginDrag(e,num,t,false)};
+  t.onpointerenter=t.onfocus=()=>hover(t,num);t.onpointerleave=t.onblur=()=>caption.hidden=true;
+  t.onpointerdown=e=>{caption.hidden=true;if(e.button!==0)return;manual();beginDrag(e,num,t,false)};
   t.onclick=e=>{if(e.detail===0)inspect(num)};
   return t
  }
@@ -246,11 +333,13 @@ function createStudio(house,products,vertices,props,indices){
   while(tags.childElementCount<visualList.length)tags.append(marker(tags.childElementCount));
   while(tags.childElementCount>visualList.length)tags.lastChild.remove();
   visualList.forEach((d,i)=>{
-   const tag=tags.children[i],p=new pc.Vec3(...d.center);
+   const tag=tags.children[i];
+   if(!project.base&&isHome(d)){tag.hidden=true;return}
+   const p=new pc.Vec3(...d.center);
    const screen=cam.camera.worldToScreen(p);
    const delta=eye.clone().sub(p),normal=new pc.Vec3(...d.n);
    const ghost=d===preview;
-   const hide=(!showTags&&!ghost)||delta.dot(normal)<0||screen.x<0||screen.y<0||screen.x>innerWidth||screen.y>innerHeight||cam.forward.dot(delta)>0;
+   const hide=(!project.base&&isHome(d))||delta.dot(normal)<0||screen.x<0||screen.y<0||screen.x>innerWidth||screen.y>innerHeight||cam.forward.dot(delta)>0;
    tag.hidden=hide;
    if(hide)return;
    if(!ghost && (tag.sx!==screen.x||tag.sy!==screen.y)){
@@ -261,32 +350,53 @@ function createStudio(house,products,vertices,props,indices){
    if(!ghost&&tag.occluded){tag.hidden=true;return}
    tag.style.transform='translate3d('+screen.x+'px,'+screen.y+'px,0) translate(-50%,-50%)';
    tag.classList.toggle('preview',ghost);tag.classList.toggle('current',selection===i);
-   if(tag.textContent!==String(i+1))tag.textContent=i+1;
-   if(tag.title!==d.id)tag.title=d.id
+   const no=ghost?'+':String(displayNo(d));
+   if(tag.textContent!==no)tag.textContent=no;
+   const name=lampName(d);
+   if(tag.getAttribute('aria-label')!==name)tag.setAttribute('aria-label',name);
+   tag.classList.toggle('mine',!isHome(d));
+   tag.classList.toggle('dim',!d.on);
+   if(tag.matches(':hover')&& !caption.hidden)hover(tag,i)
   })
  }
  function render(){
-  $('#total').textContent=items().length;
-  $('#markers').classList.toggle('on',!showTags);
+  $('#total').textContent=items().filter(d=>project.base||!isHome(d)).length;
+  $('#markers').classList.toggle('on',showTags);tags.classList.toggle('numbered',showTags);$('#markers').setAttribute('aria-pressed',showTags);
   $('#undo').disabled=!undo.length;$('#redo').disabled=!redo.length;
   document.querySelectorAll('.base').forEach(b=>b.checked=project.base);
+  caption.hidden=true;
   if(!drawer.hidden&&page)listModels();
-  rebuild();tick()
+  rebuild();tick();for(const t of tags.children)t.classList.remove('located')
  }
  function dismiss(){
-  aiming=false;selection=-1;moveId=-1;draft=preview=null;
+  replaceId=-1;$('#installed').classList.remove('active');aiming=false;selection=-1;moveId=-1;draft=preview=null;
   drawer.hidden=editor.hidden=placing.hidden=true;$('#catalog').classList.remove('on');
   tags.classList.remove('placing');canvas.classList.remove('cross');$('#notice').hidden=true;
   render()
  }
- $('#markers').onclick=()=>{showTags=!showTags;render()};
+ $('#markers').onclick=()=>{
+   const clean=tags.classList.contains('clean');
+   tags.classList.toggle('clean',!clean&&!showTags);showTags=clean;
+   render();notify(clean?'Номера приборов':showTags?'Номера':'Метки '+(tags.classList.contains('clean')?'скрыты':'включены'))
+  };
  document.addEventListener('change',e=>{
   if(e.target.matches('.base'))change(()=>project.base=e.target.checked);
  });
  let photos;
  function getPhotos(){
   if(photos)return;
-  photos=fetch('photos.bin').then(r=>r.blob()).then(blob=>{
+  const status=$('#photoLoad');
+  status.hidden=false;status.textContent='Загружаем фотографии каталога…';
+  photos=fetch('photos.bin').then(async r=>{
+   if(!r.ok)throw Error('Photos unavailable');
+   const parts=[],reader=r.body.getReader();let n=0;
+   while(true){
+    const {value,done}=await reader.read();if(done)break;
+    parts.push(value);n+=value.byteLength;
+    status.textContent='Фотографии каталога · '+Math.floor(n*100/7569116)+'%';
+   }
+   return new Blob(parts)
+  }).then(blob=>{
    if(blob.size!==7569116)throw Error('Bad photo bundle');
    const urls=new Map();
    for(const card of products){
@@ -295,49 +405,119 @@ function createStudio(house,products,vertices,props,indices){
     card.photo=urls.get(a);
    }
    document.querySelectorAll('img[data-photo]').forEach(img=>img.src=catalog.get(img.dataset.photo).photo);
-  }).catch(()=>{photos=null;notify('Фото не загрузились. Откройте каталог ещё раз')});
+  }).catch(()=>{photos=null;notify('Фото не загрузились. Откройте каталог ещё раз')}).finally(()=>status.hidden=true);
  }
  function openCatalog(){
   getPhotos();
-  if(!drawer.hidden){dismiss();return}
   dismiss();if(!panel.hidden)$('#close').click();
   drawer.hidden=false;$('#catalog').classList.add('on');listModels()
  }
- $('#catalog').onclick=openCatalog;$('#drawer .x').onclick=dismiss;
- $('#pickTab').onclick=()=>{page=0;listModels()};$('#myTab').onclick=()=>{page=1;listModels()};
+ function showPage(k){
+  if(!drawer.hidden&&page===k&&replaceId<0){dismiss();return}
+  page=k;showRemoved=false;group='Все';openCatalog()
+ }
+ $('#catalog').onclick=()=>showPage(0);$('#installed').onclick=()=>showPage(1);$('#drawer .x').onclick=dismiss;
+ $('#pickTab').onclick=()=>{replaceId=-1;page=0;listModels()};$('#myTab').onclick=()=>{replaceId=-1;page=1;listModels()};
+ $('#removed').onclick=()=>{showRemoved=true;listModels()};$('#placed').onclick=()=>{showRemoved=false;listModels()};
+ $('#zoneFilter').onchange=e=>{group=e.target.value;listModels()};
  const normalize=str=>str.toLowerCase().replace(/[^a-zа-яё0-9]/g,'');
+ function compatible(d,c){
+  const src=tune(d);
+  if(src.scene===4||src.scene===5)return false;
+  return d.n[1]>.5?c.kind>=2:c.kind<3
+ }
+ function swapCard(card){
+  const i=replaceId,old=items()[i];
+  if(isHome(old)&&items().filter(o=>!isHome(o)).length>=limit){notify('Сначала уберите один из добавленных приборов');return}
+  const d=make(card);
+  Object.assign(d,{p:old.p.slice(),n:old.n.slice(),angle:old.angle,level:old.level,on:old.on,color:card.rgb?old.color:null});
+  if(d.n[1]>.5&&card.kind===2)d.tilt=old.tilt||35;
+  change(()=>{removeAt(i);items().splice(i,0,d)});
+  inspect(i);notify('Установлен '+card.id,true)
+ }
  function listModels(){
-  const root=$('#models');root.replaceChildren();root.scrollTop=0;
-  $('#searchBox').hidden=!!page;$('#projectActions').hidden=!page;
+  const root=$('#models'),prevScroll=root.scrollTop;root.replaceChildren();
+  const removed=defaults().filter(d=>!items().some(x=>x.home===d.home)).map(d=>project.removed?.[d.home]||d).concat(project.bin||[]);
+  const count=items().filter(d=>!isHome(d)||project.base).length;
+  $('#searchBox').hidden=!!page;$('#projectActions').hidden=$('#inventory').hidden=!page;
   $('#pickTab').classList.toggle('on',!page);$('#myTab').classList.toggle('on',!!page);
-  $('#myTab').textContent='На участке · '+items().length;
-  $('#bill').disabled=$('#clearMine').disabled=!items().length;
+  $('#installed').classList.toggle('active',!!page);$('#catalog').classList.toggle('on',!page);
+  $('#myTab').textContent='На участке · '+count;
+  $('#swapTitle').hidden=replaceId<0;
+  if(replaceId>=0)$('#swapTitle').textContent='Заменить · '+lampName(items()[replaceId]);
+  $('#bill').disabled=!count;$('#clearMine').disabled=!items().some(d=>!isHome(d));
+  $('#removed').textContent='Снятые · '+removed.length;
+  $('#placed').classList.toggle('selected',!showRemoved);$('#removed').classList.toggle('selected',showRemoved);
   const search=normalize($('#query').value);
-  const list=page?items().map(tune):products.filter(c=>(!filter||(filter===1?c.kind<3:filter===2?c.kind>=2:!!c.ies))&&normalize(c.id+' '+c.family+' '+c.power+' '+modes[c.kind]).includes(search));
-  $('#matches').textContent=list.length+' из '+products.length+' · Выберите или перетащите прибор';
-  if(!list.length)root.innerHTML='<p style="padding:0 12px;color:#bbb">'+(page?'Вы пока не добавили светильники':'Измените запрос или фильтр')+'</p>';
-  list.forEach((card,index)=>{
+  if(page){
+   const source=showRemoved?removed:items();
+   const choices=['Все','Мои','Фасад','Карнизы','Сад','Дорожка','Бассейн'];
+   const isGroup=(label,d)=>label==='Все'||(label==='Мои'?!isHome(d):area(d)===label);
+   $('#zoneFilter').replaceChildren(...choices.map(name=>new Option(name+' · '+source.filter(d=>isGroup(name,d)).length,name)));
+   $('#zoneFilter').value=group;
+   source.forEach((d,i)=>{
+    if(!isGroup(group,d))return;
+    const card=tune(d),row=document.createElement('div'),btn=document.createElement('button');
+    row.className='inventoryRow';btn.className='model';
+    btn.innerHTML='<img alt=""><span><b></b><small></small></span>';
+    const img=btn.querySelector('img');img.src=card.photo;img.dataset.photo=card.id;
+    btn.querySelector('b').textContent=lampName(d);
+    const hidden=isHome(d)&&!project.base;
+    btn.querySelector('small').textContent=area(d)+' · '+(isHome(d)?'Вилла':'Мой прибор')+(showRemoved?'':hidden?' · скрыт':!d.on?' · выкл':' · '+d.level+'%');
+    const action=document.createElement('button');action.className='rowAction';
+    if(showRemoved){
+     action.textContent='Вернуть';
+     action.onclick=btn.onclick=()=>{
+      if(!isHome(d)&&items().filter(o=>!isHome(o)).length>=limit){notify('Достигнут предел в 32 добавленных прибора');return}
+      change(()=>{if(isHome(d))project.base=true;else project.bin.splice(project.bin.indexOf(d),1);items().push(d)});
+      notify('Возвращён · '+lampName(d),true)
+     }
+    }else{
+     btn.onclick=()=>{if(hidden)change(()=>project.base=true);inspect(i);focusLamp(d)};
+     action.textContent=d.on?'Выкл':'Вкл';action.classList.toggle('lit',d.on&&!hidden);
+     action.setAttribute('aria-label',(d.on?'Погасить ':'Включить ')+lampName(d));
+     action.onclick=()=>{activate();change(()=>{if(hidden)project.base=true;d.on=hidden||!d.on;d.level||=80})};
+    }
+    row.append(btn,action);
+    if(!showRemoved){
+     const del=document.createElement('button');del.className='rowDelete';del.innerHTML=xIcon;
+     del.setAttribute('aria-label','Снять '+lampName(d));
+     del.onclick=()=>{change(()=>removeAt(i));notify('Снято · '+lampName(d),true)};
+     row.append(del);
+     row.onpointerenter=()=>tags.children[i]?.classList.add('located');
+     row.onpointerleave=()=>tags.children[i]?.classList.remove('located')
+    }
+    root.append(row)
+   });
+   if(!root.children.length)root.innerHTML='<p class="empty">'+(showRemoved?'Здесь появятся снятые приборы':'В этой группе нет приборов')+'</p>';
+   root.scrollTop=prevScroll;return
+  }
+  const list=products.filter(c=>(replaceId<0||compatible(items()[replaceId],c))&&(!filter||(filter===1?c.kind<3:filter===2?c.kind>=2:!!c.ies))&&normalize(c.id+' '+c.family+' '+c.power+' '+modes[c.kind]).includes(search));
+  $('#matches').textContent=list.length+' из '+products.length+(replaceId<0?' · Выберите или перетащите прибор':' · Замена на том же месте');
+  if(!list.length)root.innerHTML='<p class="empty">Измените запрос или фильтр</p>';
+  list.forEach(card=>{
    const btn=document.createElement('button');btn.className='model';
-   btn.innerHTML='<img loading="lazy" draggable="false" alt="" src="'+card.photo+'"><span><b></b><small></small></span><em>'+(page?'›':'+')+'</em>';
+   btn.innerHTML='<img loading="lazy" draggable="false" alt="" src="'+card.photo+'"><span><b></b><small></small></span><em>'+(replaceId<0?'+':'↔')+'</em>';
    btn.querySelector('img').dataset.photo=card.id;
-   btn.querySelector('b').textContent=(page?'№ '+(index+1)+' · ':'')+card.id;
+   btn.querySelector('b').textContent=card.id;
    btn.querySelector('small').textContent=modes[card.kind]+' · '+card.power;
    if(card.ies){const badge=document.createElement('strong');badge.className='ies';badge.textContent='IES';btn.querySelector('b').prepend(badge)}
-   btn.onclick=()=>page?inspect(index):start(make(card));
-   if(!page)btn.onpointerdown=e=>{if(e.button===0&&e.pointerType==='mouse')beginDrag(e,card,btn,true)};
+   btn.onclick=()=>replaceId<0?start(make(card)):swapCard(card);
+   if(replaceId<0)btn.onpointerdown=e=>{if(e.button===0&&e.pointerType==='mouse')beginDrag(e,card,btn,true)};
    root.append(btn)
   })
  }
  $('#query').oninput=listModels;
  const filters=[...document.querySelectorAll('#filters button')];
  filters.forEach((b,i)=>b.onclick=()=>{filter=i;filters.forEach(o=>o.classList.toggle('on',o===b));listModels()});
- $('#clearMine').onclick=()=>change(()=>project.items=[]);
+ $('#clearMine').onclick=()=>{change(()=>{for(let i=items().length-1;i>=0;i--)if(!isHome(items()[i]))removeAt(i)});notify('Добавленные приборы сняты',true)};
  $('#bill').onclick=()=>{
-  const lines=['OndeLight · Моя расстановка','Всего приборов — '+items().length,''];
-  const counts=new Map();items().forEach(d=>counts.set(d.id,(counts.get(d.id)||0)+1));
-  for(const [id,n] of counts)lines.push(id+' — '+n+' шт.   '+catalog.get(id).url);
+  const included=items().filter(d=>!isHome(d)||project.base);
+  const lines=['OndeLight · Моя расстановка','Всего приборов — '+included.length,''];
+  const counts=new Map();included.forEach(d=>counts.set(d.id,(counts.get(d.id)||0)+1));
+  for(const [id,n] of counts)lines.push(id+' — '+n+' шт.   '+(catalog.get(id).url||'Демонстрационный прибор без артикула'));
   lines.push('','№ · Артикул · X / высота / Z, м · Поворот · Наклон · Оптика · Фотометрия · Яркость · Цвет');
-  items().forEach((d,i)=>lines.push([i+1,d.id,d.p.map(v=>v.toFixed(2)).join(' / '),d.angle+'°',d.tilt+'° '+(d.n[1]>.5?'от вертикали':'от стены'),angleName(d.beam),modeLabel(d),d.on?d.level+'%':'Выкл',d.color||(tune(d).rgb?'по сцене':'белый')].join(' · ')));
+  included.forEach((d,i)=>lines.push([i+1,d.id,d.p.map(v=>v.toFixed(2)).join(' / '),d.angle+'°',d.tilt+'° '+(d.n[1]>.5?'от вертикали':'от стены'),angleName(d.beam),modeLabel(d),d.on?d.level+'%':'Выкл',d.color||(tune(d).rgb?'по сцене':'белый')].join(' · ')));
   const a=document.createElement('a');a.href='data:text/plain;charset=utf-8,'+encodeURIComponent(lines.join('\n'));a.download='OndeLight-Villa.txt';a.click()
  };
 
@@ -350,7 +530,7 @@ function createStudio(house,products,vertices,props,indices){
   }
   $('#lampOn').textContent=d.on?'Погасить':'Включить';$('#lampOn').classList.toggle('muted',!d.on);
   if($('#tone')){
-   const activeHex=d.color||'#'+saved[preset][card.kind===2&&d.n[1]>.5?2:[0,1,0,2,3,2][card.kind]][0];
+   const activeHex=d.color||'#'+saved[preset][zoneOf(d,card)][0];
    $('#tone').value=activeHex;
    document.querySelectorAll('[data-hex]').forEach(b=>b.classList.toggle('picked',b.dataset.hex===activeHex));
   }
@@ -358,10 +538,11 @@ function createStudio(house,products,vertices,props,indices){
   if($('#photoMode'))$('#photoMode').textContent=modeLabel(d)
  }
  function inspect(i){
-  getPhotos();
+  if(tune(items()[i]).scene===undefined)getPhotos();
   dismiss();if(!panel.hidden)$('#close').click();
-  selection=i;showTags=true;
+  selection=i;
   const d=items()[i],card=tune(d);
+  tags.classList.remove('clean');
   const xy=cam.camera.worldToScreen(new pc.Vec3(...d.center));
   editor.classList.toggle('right',xy.x<innerWidth*.5);
   const adjustment=(id,name,min,max)=>'<label class="adjustment"><span class="r">'+name+'<output id="'+id+'Out"></output></span><input aria-label="'+name+'" type="range" id="'+id+'" min="'+min+'" max="'+max+'"></label>';
@@ -370,26 +551,28 @@ function createStudio(house,products,vertices,props,indices){
   const isGround=d.n[1]>.5;
   const swatches=['#ffb45b','#ffe4b0','#ffffff','#73bcff','#4be3b5','#ae69ff','#ff536e'];
   editor.innerHTML=`
-  <div class="r"><h2>Прибор № ${i+1}</h2><button id="lampOn"></button><button class="x" aria-label="Закрыть настройки прибора">${xIcon}</button></div>
-  <div class="head r"><img src="${card.photo}" alt=""><span><b>${card.id}</b><small>${card.power} · ${card.volts} · ${modes[card.kind]}</small></span></div>
+  <div class="r"><h2>${isHome(d)?'Вилла · '+(d.home+1):'Мой прибор'} </h2><button id="locate" title="Приблизить прибор" aria-label="Приблизить прибор">${icon('M2 12h5m10 0h5M12 2v5m0 10v5M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0')}</button><button id="lampOn"></button><button class="x" aria-label="Закрыть настройки прибора">${xIcon}</button></div>
+  <div class="head r"><img src="${card.photo}" alt=""><span><b>${card.id}</b><small>${card.scene!==undefined?area(d)+' · Эскиз без артикула':card.power+' · '+card.volts+' · '+area(d)}</small></span></div>
   ${card.rgb?'<div class="r"><button id="autoColor" title="Вернуть цвет текущей сцены">Сцена</button><div class="swatches">'+swatches.map((hex,j)=>'<button aria-label="'+['Янтарный','Тёплый белый','Белый','Голубой','Мятный','Фиолетовый','Розовый'][j]+'" data-hex="'+hex+'" style="background:'+hex+'"></button>').join('')+'<input type="color" id="tone" aria-label="Свой цвет"></div></div>':'<small>Белый свет · фиксированный цвет</small>'}
   ${adjustment('level','Яркость',0,100)}
-  ${adjustment('angle',!isGround?'Поворот на стене':'Поворот',-180,180)}
+  ${[3,4,5].includes(card.scene)?'':adjustment('angle',!isGround?'Поворот на стене':'Поворот',-180,180)}
   ${card.kind===2?adjustment('tilt',isGround?'От вертикали':'От стены',isGround?1:-15,85):[3,5].includes(card.kind)?adjustment('tilt','Наклон луча',0,85):''}
   ${options.length>1?'<label class="r">Оптика<select id="optic" aria-label="Оптика">'+options.map(v=>'<option value="'+v+'">'+angleName(v)+(card.ies&&!card.ies.options[v]?' · эскиз':card.ies&&card.id.includes('RGBW')&&!card.ies.options[v]?.white?' · только RGB':'')+'</option>').join('')+'</select></label>':'<small>'+(card.optic||'Условная форма луча')+'</small>'}
-  <div class="ops r"><button id="aim" title="Направить свет в выбранную точку">Навести</button><button id="reposition">Перенести</button><button id="duplicate">Ещё один</button><button id="remove" aria-label="Удалить светильник" title="Удалить">${icon('M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7')}</button></div>
-  <div class="r" style="margin-bottom:10px"><a href="${card.url}" rel="noopener" target="_blank">Карточка ОНДЕ ↗</a><small id="photoMode"></small>${card.ies?'<a href="'+card.ies.url+'" title="Архив производителя">Скачать IES</a>':''}</div>${baseControl}`;
+  <div class="ops r"><button id="aim" ${[3,4,5].includes(card.scene)?'hidden':''} title="Направить свет в выбранную точку">Навести</button><button id="reposition">Перенести</button><button id="duplicate">Ещё один</button></div><div class="r aux"><button id="swap" ${[4,5].includes(card.scene)?'hidden':''}>Заменить из каталога</button><button id="remove" aria-label="Удалить светильник" title="Удалить">${icon('M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7')} Снять</button></div>
+  <div class="r" style="margin-bottom:10px"><a ${card.url?'':'hidden'} href="${card.url||'#'}" rel="noopener" target="_blank">Карточка ОНДЕ ↗</a><small id="photoMode"></small>${card.ies?'<a href="'+card.ies.url+'" title="Архив производителя">Скачать IES</a>':''}</div>`;
   editor.querySelector('img').dataset.photo=card.id;
   editor.hidden=false;editor.scrollTop=0;
   $('#inspector .x').onclick=dismiss;
+  $('#locate').onclick=()=>focusLamp(d);
   $('#lampOn').onclick=()=>{activate();change(()=>{d.on=!d.on;if(!d.level)d.level=80});updateFields()};
   $('#aim').onclick=()=>{
    start(structuredClone(d),i);aiming=true;
    $('#placing div').innerHTML='<strong>Куда направить свет?</strong><br>'+(card.kind===2?'Нажмите на фасад, дерево или дорожку':card.kind<3?'Выберите направление на стене':card.kind===4?'Укажите точку на земле':'Нажмите на дерево или фасад')
   };
   $('#reposition').onclick=()=>start(structuredClone(d),i);
-  $('#duplicate').onclick=()=>start(structuredClone(d));
-  $('#remove').onclick=()=>{dismiss();change(()=>items().splice(i,1))};
+  $('#duplicate').onclick=()=>{const copy=structuredClone(d);delete copy.home;start(copy)};
+  $('#swap').onclick=()=>{page=0;openCatalog();replaceId=i;$('#query').value='';filters[0].click()};
+  $('#remove').onclick=()=>{dismiss();change(()=>removeAt(i));notify('Снято · '+lampName(d),true)};
   const setColor=color=>{d.color=color;d.on=true;d.level||=80};
   if(card.rgb){
    $('#autoColor').onclick=()=>{activate();change(()=>setColor(null));updateFields()};
@@ -410,13 +593,13 @@ function createStudio(house,products,vertices,props,indices){
  }
  function activate(){if(preset===3)sceneBtns[0].click()}
  function start(d,move=-1){
-  if(move<0&&items().length>=limit){notify('На участке уже 32 прибора');return false}
+  if(move<0&&items().filter(d=>!isHome(d)).length>=limit){notify('Можно добавить до 32 приборов к исходным');return false}
   dismiss();manual();activate();
   if(!panel.hidden)$('#close').click();
   draft=d;moveId=move;
   placing.hidden=false;canvas.classList.add('cross');tags.classList.add('placing');
   const info=$('#placing div');
-  info.innerHTML='<strong>'+d.id+'</strong><br>'+(tune(d).kind===2?'Нажмите на стену, газон или дорожку':tune(d).kind<3?'Нажмите на стену или край перекрытия':'Нажмите на газон или дорожку');
+  info.innerHTML='<strong>'+d.id+'</strong><br>'+(tune(d).scene===4?'Выберите точку в бассейне':tune(d).scene===5?'Нажмите на край карниза':tune(d).kind===2?'Нажмите на стену, газон или дорожку':tune(d).kind<3?'Нажмите на стену или край перекрытия':'Нажмите на газон или дорожку');
   return true
  }
  $('#placing button').onclick=dismiss;
@@ -445,24 +628,26 @@ function createStudio(house,products,vertices,props,indices){
   let valid=false;
   if(hit){
    const {pos:p,normal:n,m}=hit;
-   valid=ground?n.y>.93&&[3,6,7,14,15].includes(m)&&Math.abs(p.x)<14.7&&Math.abs(p.z)<16.7&&!(p.x>2.7&&p.x<9.2&&p.z>3.16&&p.z<13.04)
+   valid=card.scene===4?m===13:card.scene===5?(m===23||m===5)&&p.y>3.4&&p.y<7.9:ground?n.y>.93&&[3,6,7,14,15].includes(m)&&Math.abs(p.x)<14.7&&Math.abs(p.z)<16.7&&!(p.x>2.7&&p.x<9.2&&p.z>3.16&&p.z<13.04)
     :Math.abs(n.y)<.1&&[0,2,23].includes(m)&&p.y>.41&&p.y<7.8&&Math.abs(p.x)<12&&p.z>-10.25&&p.z<2.07;
    if(valid){
     const loc=[p.x,p.y,p.z],normal=[n.x,n.y,n.z];
     preview={...draft,p:loc,n:normal};
+    if(card.scene===4){preview.p[1]=.105;preview.n=[0,1,0]}
+    if(card.scene===5){preview.p[1]=p.y>5?7.37:3.67;preview.n=[0,1,0]}
     if(card.kind===2&&((draft.n?.[1]>.5)!==ground))preview.tilt=ground?56:0;
     if(ground&&(!draft.p||draft.n?.[1]<.5)&&[2,3,5].includes(tune(draft).kind))preview.angle=Math.round(Math.atan2(p.x,p.z+4)*180/Math.PI);
    }
   }
   if(!valid){
    preview=null;
-   if(commit)notify(ground?'Выберите землю или мощение за границей бассейна':card.kind===2?'Нужна стена, газон или дорожка':'Нужна сплошная стена или торец карниза. На стекло поставить нельзя.')
+   if(commit)notify(card.scene===4?'Нажмите на поверхность воды':card.scene===5?'Выберите торец карниза':ground?'Выберите землю или мощение за границей бассейна':card.kind===2?'Нужна стена, газон или дорожка':'Нужна сплошная стена или торец карниза. На стекло поставить нельзя.')
   }
   if(commit&&valid){
    const install=preview,k=moveId<0?items().length:moveId;
    preview=draft=null;moveId=-1;
    change(()=>{items()[k]=install});inspect(k);
-   if(saved[preset][card.kind===2&&ground?2:[0,1,0,2,3,2][card.kind]][1]===0)notify('Эта зона выключена в настройках света')
+   if(saved[preset][zoneOf(install,card)][1]===0)notify('Эта зона выключена в настройках света')
   }else rebuild()
  }
  let drag=null;
@@ -499,7 +684,7 @@ function createStudio(house,products,vertices,props,indices){
  document.addEventListener('pointercancel',()=>{drag=null;press=null;if(draft)dismiss()});
  let press=null;
  canvas.addEventListener('pointerdown',e=>{
-  if(!e.isPrimary){press=null;return}
+  if(!e.isPrimary||e.button!==0){press=null;return}
   press={x:e.clientX,y:e.clientY};
   if(preview){preview=null;rebuild()}
  },true);
@@ -513,11 +698,13 @@ function createStudio(house,products,vertices,props,indices){
  canvas.addEventListener('pointerleave',()=>{if(!drag&&preview){preview=null;rebuild()}});
  window.addEventListener('keydown',e=>{
   if(e.key==='Escape'){drag=null;dismiss()}
-  if(e.target.matches('input,select'))return;
+  if(e.target.matches('input[type=search],input[type=text],select'))return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&selection>=0){e.preventDefault();$('#duplicate').click()}
   if(e.key==='Delete'&&selection>=0)$('#remove').click();
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();$('#redo').click()}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'#redo':'#undo').click()}
  });
  render();
- return {get base(){return project.base},dark:new Float32Array(3),tick,dismiss}
+ return {get inspecting(){return !editor.hidden},tick,dismiss}
 }
 
