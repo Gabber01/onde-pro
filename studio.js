@@ -256,19 +256,19 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  const pick=sitePicker(vertices,props,indices),build=fixtureRenderer(house,pool);
  const catalog=new Map(products.map(c=>[c.id,c]));
  const modes=['Фасад','Фасад · линия','Фасад и сад · прожектор','Сад · грунтовый','Сад · боллард','Сад · линия'];
- const templates=['Двустороннее бра','Линейный светильник','Подсветка дерева','Боллард','Светильник бассейна','Светильник под свесом'].map((id,scene)=>{
+ const templates=['Двустороннее бра','Линейный светильник','Подсветка дерева','Боллард',parkSite?'Подводный светильник':'Светильник бассейна','Светильник под свесом'].map((id,scene)=>{
   const kind=[0,1,3,4,8,9][scene],zone=[0,1,2,3,4,1][scene];
   const symbol=['M10 9h12v14H10z M10 5l-3-3m15 3 3-3M10 27l-3 3m15-3 3 3','M3 11h26v6H3z M7 21v5m9-5v5m9-5v5','M9 22h14v5H9z M8 17l-4-9m12 9V4m8 13 4-9','M12 10h8v19h-8z M7 5h18v5H7z M7 14l-3 4m21-4 3 4','M4 19q3-3 6 0t6 0t6 0t6 0M4 25q3-3 6 0t6 0t6 0t6 0M10 6h12v7H10z','M3 6h26M10 6v6h12V6M9 17l-4 9m11-9v9m7-9 4 9'][scene];
   const photo='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="'+symbol+'" fill="none" stroke="#ffd477" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>');
-  const c={id,scene,kind,zone,photo,family:'Вилла',rgb:true,span:.15,lens:[],watt:18,power:'Эскиз',volts:'Вилла'};
+  const c={id,scene,kind,zone,photo,family:siteInfo.name,rgb:true,span:.15,lens:[],watt:18,power:'Эскиз',volts:siteInfo.name};
   catalog.set(id,c);return c
  });
- const key='onde.villa.layout.v2',limit=32;
+ const key='onde.villa.layout.v2'+(customSite?'.'+placeId:''),limit=32;
  const undo=[],redo=[];
  function initial(index){
   const [t,x,y,z,r]=originals[index],side=r?-1:1;
-  const p=[x,y,z],n=t===0||t===1?[0,0,side]:[0,1,0];
-  if(t===0)p[2]-=.099*side;
+  const p=[x,y,z],n=t===0||t===1?(customSite?[Math.sin(r),0,Math.cos(r)]:[0,0,side]):[0,1,0];
+  if(t===0){p[0]-=.099*n[0];p[2]-=.099*n[2]}
   if(t===1)p[2]-=.061;
   if(t===2)p[1]-=.22;
   if(t===3)p[1]-=.60;
@@ -277,12 +277,12 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  function defaults(){return originals.map((_,i)=>initial(i))}
  const isHome=d=>Number.isInteger(d.home);
  const zoneOf=(d,c=catalog.get(d.id))=>c.zone??(c.kind===2&&d.n[1]>.5?2:[0,1,0,2,3,2][c.kind]);
- const area=d=>['Фасад','Карнизы','Сад','Дорожка','Бассейн'][zoneOf(d)];
+ const area=d=>['Фасад',parkSite?'Навес и мост':'Карнизы',parkSite?'Холмы':'Сад','Дорожка',basinLabel][zoneOf(d)];
  const lampName=d=>d.id+(isHome(d)?' · '+(d.home+1):'');
  let aiming=false,project={base:true,items:defaults()},selection=-1,draft=null,preview=null,moveId=-1,filter=0,page=0,editStart;
  let replaceId=-1,group='Все',showRemoved=false;
  try{
-  const old=JSON.parse(localStorage.getItem(key)||localStorage.getItem('onde.villa.layout.v1'));
+  const old=JSON.parse(localStorage.getItem(key)||(customSite?null:localStorage.getItem('onde.villa.layout.v1')));
   if(old&&typeof old.base==='boolean'&&Array.isArray(old.items)&&old.items.filter(d=>!isHome(d)).length<=limit&&old.items.length<=76&&old.items.every(d=>catalog.has(d.id)&&[d.p,d.n].every(a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite))&&[d.angle,d.tilt,d.beam,d.level].every(Number.isFinite)&&(!d.color||/^#[a-f0-9]{6}$/i.test(d.color)))){
    if(!localStorage.getItem(key))old.items.push(...defaults());
    project=old
@@ -389,7 +389,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  function cardMessage(c){return c.ies?'Угол без IES':'Эскиз без IES'}
  function modeLabel(d){
   const c=tune(d),grid=c.ies?.options[d.beam];
-  if(c.scene!==undefined)return 'Прибор виллы';
+  if(c.scene!==undefined)return 'Прибор сцены';
   if(!grid)return cardMessage(c);
   return !c.rgb?'IES · W':grid.white?'IES · RGBW':'IES · RGB';
  }
@@ -596,7 +596,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   const search=normalize($('#query').value);
   if(page){
    const source=showRemoved?removed:items();
-   const choices=['Все','Мои','Фасад','Карнизы','Сад','Дорожка','Бассейн'];
+   const choices=['Все','Мои','Фасад',parkSite?'Навес и мост':'Карнизы',parkSite?'Холмы':'Сад','Дорожка',basinLabel];
    const isGroup=(label,d)=>label==='Все'||(label==='Мои'?!isHome(d):area(d)===label);
    $('#zoneFilter').replaceChildren(...choices.map(name=>new Option(name+' · '+source.filter(d=>isGroup(name,d)).length,name)));
    $('#zoneFilter').value=group;
@@ -608,7 +608,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
     const img=btn.querySelector('img');img.src=card.photo;img.dataset.photo=card.id;
     btn.querySelector('b').textContent=lampName(d);
     const hidden=isHome(d)&&!project.base;
-    btn.querySelector('small').textContent=area(d)+' · '+(isHome(d)?'Вилла':'Мой прибор')+(showRemoved?'':hidden?' · скрыт':!d.on?' · выкл':' · '+d.level+'%');
+    btn.querySelector('small').textContent=area(d)+' · '+(isHome(d)?'Исходный':'Мой прибор')+(showRemoved?'':hidden?' · скрыт':!d.on?' · выкл':' · '+d.level+'%');
     const action=document.createElement('button');action.className='rowAction';
     if(showRemoved){
      action.textContent='Вернуть';
@@ -770,7 +770,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   draft=d;moveId=move;
   placing.hidden=false;canvas.classList.add('cross');tags.classList.add('placing');
   const info=$('#placing div');
-  info.innerHTML='<strong>'+d.id+'</strong><br>'+(tune(d).scene===4?'Выберите точку в бассейне':tune(d).scene===5?'Нажмите на край карниза':tune(d).kind===2?'Нажмите на стену, газон или дорожку':tune(d).kind<3?'Нажмите на стену или край перекрытия':'Нажмите на газон или дорожку');
+  info.innerHTML='<strong>'+d.id+'</strong><br>'+(tune(d).scene===4?'Выберите точку на воде':tune(d).scene===5?'Нажмите на край карниза':tune(d).kind===2?'Нажмите на стену, газон или дорожку':tune(d).kind<3?'Нажмите на стену или край перекрытия':'Нажмите на газон или дорожку');
   info.append(document.createElement('br'),productLink(tune(d)));
   return true
  }
@@ -781,7 +781,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
   if(aiming&&!commit)return;
   const card=tune(draft);
   const hit=pick(x,y,aiming&&[2,3,5].includes(card.kind));
-  const ground=card.kind===2?(aiming?draft.n[1]>.5:hit?.normal?.y>.93):card.kind>=3;
+  const ground=card.kind===2?(aiming?draft.n[1]>.5:hit?.normal?.y>(parkSite?.66:.93)):card.kind>=3;
   if(aiming){
    const a=items()[moveId];
    if(!hit){notify('Выберите точку на объекте');return}
@@ -803,11 +803,15 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    const {pos:p,normal:n,m}=hit;
    valid=card.scene===4?m===13:card.scene===5?(m===23||m===5)&&p.y>3.4&&p.y<7.9:ground?n.y>.93&&[3,6,7,14,15].includes(m)&&Math.abs(p.x)<14.7&&Math.abs(p.z)<16.7&&!(p.x>2.7&&p.x<9.2&&p.z>3.16&&p.z<13.04)
     :Math.abs(n.y)<.1&&[0,2,23].includes(m)&&p.y>.41&&p.y<7.8&&Math.abs(p.x)<12&&p.z>-10.25&&p.z<2.07;
+   if(customSite){
+    valid=card.scene===4?m===13:card.scene===5?[0,2,5,23].includes(m)&&p.y>2.4:
+     ground?n.y>(parkSite?.66:.90)&&[3,6,7,14,15].includes(m):Math.abs(n.y)<.23&&[0,2,23].includes(m)&&p.y>.2;
+   }
    if(valid){
     const loc=[p.x,p.y,p.z],normal=[n.x,n.y,n.z];
-    preview={...draft,p:loc,n:normal};
+    preview={...draft,p:loc,n:customSite&&ground?[0,1,0]:normal};
     if(card.scene===4){preview.p[1]=.105;preview.n=[0,1,0]}
-    if(card.scene===5){preview.p[1]=p.y>5?7.37:3.67;preview.n=[0,1,0]}
+    if(card.scene===5){preview.p[1]=customSite?p.y-.04:p.y>5?7.37:3.67;preview.n=[0,1,0]}
     if(card.kind===2&&((draft.n?.[1]>.5)!==ground))preview.tilt=ground?56:0;
     if(ground&&(!draft.p||draft.n?.[1]<.5)&&[2,3,5].includes(tune(draft).kind))preview.angle=Math.round(Math.atan2(p.x,p.z+4)*180/Math.PI);
    }
@@ -817,7 +821,7 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
    // Hold the last valid location across windows, sky and gaps in the mesh.
    if(!commit)return;
    if(drop)dismiss();
-   notify(card.scene===4?'Нажмите на поверхность воды':card.scene===5?'Выберите торец карниза':ground?'Выберите землю или мощение за границей бассейна':card.kind===2?'Нужна стена, газон или дорожка':'Нужна сплошная стена или торец карниза. На стекло поставить нельзя.')
+   notify(card.scene===4?'Нажмите на поверхность воды':card.scene===5?'Выберите торец карниза':ground?'Выберите землю или мощение за границей воды':card.kind===2?'Нужна стена, газон или дорожка':'Нужна сплошная стена или торец карниза. На стекло поставить нельзя.')
    return
   }
   if(commit&&valid){
@@ -887,4 +891,3 @@ function createStudio(house,products,vertices,props,indices,originals,pool){
  render();
  return {effects,get inspecting(){return !editor.hidden||effects.open},get adjusting(){return !!(drag?.started||pendingProbe||editStart)},tick,dismiss}
 }
-

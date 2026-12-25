@@ -19,7 +19,7 @@ async function unpack(path,size){
 }
 'use strict';
 const $=q=>document.querySelector(q), canvas=$('#view'),panel=$('aside');
-const zones=['wall','line','trees','path','water','room'],labels=['Фасад','Карнизы','Деревья','Дорожка','Бассейн','Интерьер'];
+const zones=['wall','line','trees','path','water','room'],labels=['Фасад',parkSite?'Навес и мост':'Карнизы','Деревья','Дорожка',basinLabel,'Интерьер'];
 const scenes=[
  [['ffae59',86],['ffcb85',68],['ffce7c',73],['ffbd68',76],['73e2ff',72],['ffb364',79]],
  [['a8cbff',65],['7fa9ff',72],['67d7cb',83],['a1d5ff',58],['478aff',94],['ffc784',45]],
@@ -171,11 +171,11 @@ void main(){
  vec3 c=mix(reflected*.94,glow+vec3(.013,.039,.045),.18+.66*facing)+glow*.55;
  gl_FragColor=vec4(c,1.);
 }`;
-const views=[[.305,.146,26.2,0,2.66,1.8],[0,.041,18.1,0,3.37,.1],[-.405,.52,19.5,-1.8,1.18,4.23],[.095,.036,15.7,4.2,1.88,1.57]];
+const views=siteInfo.views||[[.305,.146,26.2,0,2.66,1.8],[0,.041,18.1,0,3.37,.1],[-.405,.52,19.5,-1.8,1.18,4.23],[.095,.036,15.7,4.2,1.88,1.57]];
 function frame(k){
  const v=views[k].slice();
  v[2]*=Math.max(.91,Math.min(1.47,1.51*innerHeight/innerWidth));
- if(innerHeight>innerWidth && k===0){v[1]=.21;v[3]=.55;v[4]=2.15}
+ if(innerHeight>innerWidth && k===0){if(!customSite){v[1]=.21;v[3]=.55;v[4]=2.15}}
  return v
 }
 const state=frame(0),goal=frame(0);
@@ -203,7 +203,7 @@ $('#orbit').onclick=()=>{if(!spin){buttons[0].click();indicate(-1)}setSpin(!spin
 if(!document.fullscreenEnabled)$('#full').hidden=true;
 $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 $('#snap').onclick=()=>{
- const a=document.createElement('a');a.href=canvas.toDataURL('image/png');a.download='OndeLight-Villa.png';a.click()
+ const a=document.createElement('a');a.href=canvas.toDataURL('image/png');a.download='OndeLight-'+placeId+'.png';a.click()
 };
 const touches=new Map();
 function manual(){
@@ -232,8 +232,9 @@ canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=e=>touches
 document.onkeydown=e=>{if(e.key==='Escape'&&!panel.hidden)$('#close').click();if(e.key==='Home')buttons[0].click()};
 if(innerWidth<760||matchMedia('(pointer:coarse)').matches)$('.hint').textContent='Коснитесь прибора для настройки · Двумя пальцами меняйте масштаб';
 async function load(){
- const [model,ao,code,forest,atlas,lawn]=await Promise.all([
- unpack('villa-v4.bin',39775456),unpack('ground.bin',262144),fetch('house.frag?v=10').then(r=>r.text()),tex('forest4k.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
+ const [model,ao,source,forest,atlas,lawn]=await Promise.all([
+ customSite?loadPlaceMesh():unpack('villa-v4.bin',39775456),customSite?new Uint8Array(512*512).fill(255):unpack('ground.bin',262144),fetch('house.frag?v=11').then(r=>r.text()),tex(customSite?placeId+'.jpg':'forest4k.jpg',4096),tex('villa.png',2048),tex('grass.jpg',1024)]);
+ const code=(customSite?'#define SITE '+({coast:1,gallery:2,park:3})[placeId]+'\n':'')+source;
  const [n,count]=new Uint32Array(model,0,2);
  const pixels=new pc.Texture(device,{width:512,height:512,format:pc.PIXELFORMAT_R8,mipmaps:true});
  pixels.lock().set(new Uint8Array(ao));pixels.unlock();
@@ -251,9 +252,9 @@ async function load(){
  house.setParameter('twilight',1.);
  const vertices=new Float32Array(model,8,n*3), props=new Float32Array(model,8+n*12,n*4), indices=new Uint32Array(model,8+n*28,count);
  // Separate the original fixture housings from the metalwork of the house.
- for(let j=0;j<n;j++)if(props[j*4+2]===12&&j>=12248)props[j*4+2]=30;
+ if(!customSite)for(let j=0;j<n;j++)if(props[j*4+2]===12&&j>=12248)props[j*4+2]=30;
  add('Blender scene',vertices,props,indices,house);
- const originals=await fetch('lamps.json').then(r=>r.json());
+ const originals=customSite?placeData.lamps:await fetch('lamps.json').then(r=>r.json());
  const sky=material('pine-sky',code.slice(0,code.indexOf('vec3 glazing'))+`
  void main(){vec3 d=normalize(P-view_position);vec3 c=panorama(d);
  gl_FragColor=vec4(c,1.);}`);
@@ -261,7 +262,13 @@ async function load(){
  add('Sky',[-85,-85,-85,85,-85,-85,85,85,-85,-85,85,-85,-85,-85,85,85,-85,85,85,85,85,-85,85,85],new Float32Array(32),[0,1,2,0,2,3,4,5,6,4,6,7,0,1,5,0,5,4,2,3,7,2,7,6,0,3,7,0,7,4,1,2,6,1,6,5],sky);
  const pool=material('pool',waterShader);
  studio=createStudio(house,products,vertices,props,indices,originals,pool);pool.setParameter('reflection',rt);
- add('Pool',[2.96,.092,12.8,8.9,.092,12.8,8.9,.092,3.4,2.96,.092,3.4],new Float32Array(16),[0,1,2,0,2,3],pool,waterLayer.id);
+ if(customSite){
+  const waterIndices=[];
+  for(let i=0;i<count;i+=3)if(props[indices[i]*4+2]===13)waterIndices.push(indices[i],indices[i+1],indices[i+2]);
+  const waterVertices=[];
+  for(const j of waterIndices)waterVertices.push(vertices[3*j],vertices[3*j+1],vertices[3*j+2]);
+  add('Water',waterVertices,new Float32Array(waterIndices.length*4),waterIndices.map((_,i)=>i),pool,waterLayer.id)
+ }else add('Pool',[2.96,.092,12.8,8.9,.092,12.8,8.9,.092,3.4,2.96,.092,3.4],new Float32Array(16),[0,1,2,0,2,3],pool,waterLayer.id);
  let elapsed=0,slow=0,quiet=0,mirrorPending=false;
  // Lower pixel cost only when input is missing frame deadlines. Restore full detail on release.
  function adapt(dt,busy){
@@ -291,7 +298,7 @@ async function load(){
   raised+=(lift-raised)*motion;
   if(Math.abs(lift-raised)>.0001||Math.abs((focused?1:0)-focusWeight)>.001)moving=true;
   const shift=clamp((.88-cs)*1.13,0,1),s=shift*shift*(3-2*shift)*(1-focusWeight);
-  const z=z0*(1-s)-4.45*s,x=x0*(1-s);
+  const z=z0*(1-s)+(customSite?0:-4.45)*s,x=x0*(1-s);
   const r=Math.max(r0,(8+8*s+3*Math.abs(sn))*(1-focusWeight));
   const h=Math.max(.65,y+r*Math.sin(el)),a=x+r*Math.cos(el)*sn,b=z+r*Math.cos(el)*cs;
   const lookY=y-2*r*raised*Math.tan(cam.camera.fov*Math.PI/360);
@@ -321,7 +328,7 @@ async function load(){
   if(mirror.camera.enabled!==refreshMirror)mirror.camera.enabled=refreshMirror;
   pool.setParameter('pixels',[device.width,device.height]);pool.setParameter('seconds',elapsed);
   const visible=cam.camera.worldToScreen(new pc.Vec3(5.9,.1,8));
-  if(fxFrame||dirty||moving||visible.z>0&&visible.x>-180&&visible.y<innerHeight+200&&visible.x<innerWidth+180 && Math.floor(elapsed*24)!==Math.floor((elapsed-dt)*24))app.renderNextFrame=true;
+  if(fxFrame||dirty||moving||(customSite||visible.z>0&&visible.x>-180&&visible.y<innerHeight+200&&visible.x<innerWidth+180) && Math.floor(elapsed*24)!==Math.floor((elapsed-dt)*24))app.renderNextFrame=true;
   dirty=moving;
  });
  app.once('postrender',boot.done);

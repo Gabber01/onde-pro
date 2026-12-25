@@ -1,7 +1,7 @@
 'use strict';
 // Named scenarios keep their own ordered sets of fixture IDs. Playback is transient.
 function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,dismiss,hideCard,history,persist,notify,activate,icon,xIcon}){
- const names=['Фасад','Карнизы','Сад','Дорожка','Бассейн'];
+ const names=parkSite?['Фасад','Навес','Холмы','Дорожка',basinLabel,'Мост']:['Фасад','Карнизы','Сад','Дорожка',basinLabel];
  const modes={wave:'Волна',fade:'Смена цвета',breath:'Дыхание',chase:'Бегущий свет',solid:'Постоянный',gradient:'Градиент'};
  const palettes=[
   ['#ff9844','#ff3462','#855aff'],['#0ee6bb','#188aff','#ac56ff'],
@@ -10,10 +10,12 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  const makeGroup=(name,mode='wave',palette=0,ids=[])=>({key:key(),name,ids,mode,colors:palettes[palette].slice(),period:9,level:100,gap:.45,reverse:false});
  const available=()=>items().filter(d=>getProject().base||!isHome(d));
  const uid=d=>d.uid??=(isHome(d)?'villa-'+d.home:key());
- const byZone=i=>available().filter(d=>zoneOf(d)===i).sort((a,b)=>i>=3?a.p[2]-b.p[2]:a.p[0]-b.p[0]).map(uid);
+ const effectArea=d=>parkSite&&tune(d).scene===1&&zoneOf(d)===1?5:zoneOf(d);
+ const alongZ=i=>i===3||i===4;
+ const byZone=i=>available().filter(d=>effectArea(d)===i).sort((a,b)=>alongZ(i)?a.p[2]-b.p[2]:a.p[0]-b.p[0]).map(uid);
  function example(){
-  const groups=names.map((name,i)=>makeGroup(name,['wave','fade','breath','chase','wave'][i],[0,2,1,2,3][i],byZone(i)));
-  groups.forEach((g,i)=>g.axis=i>=3?'z':'x');groups[1].period=15;groups[2].period=6;groups[3].period=7;groups[4].period=11;
+  const groups=names.map((name,i)=>makeGroup(name,['wave','fade','breath','chase','wave','wave'][i],[0,2,1,2,3,1][i],byZone(i)));
+  groups.forEach((g,i)=>g.axis=alongZ(i)?'z':'x');groups[1].period=15;groups[2].period=6;groups[3].period=7;groups[4].period=11;
   return {name:'Вечерняя волна',groups}
  }
  let si=0,gi=0,picking=false,editing=false,mixing=false,acc=0,reflect=0,force=false;
@@ -36,7 +38,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
    // Recognize the original zone order saved before the direction selector existed.
    if(!g.axis){
     const z=names.indexOf(g.name);
-    g.axis=z>=0&&g.ids.join(',')===byZone(z).join(',')?(z>=3?'z':'x'):'ids'
+    g.axis=z>=0&&g.ids.join(',')===byZone(z).join(',')?(alongZ(z)?'z':'x'):'ids'
    }
   }
   si=Math.min(p.activeShow??0,shows().length-1);gi=Math.min(gi,show().groups.length-1);
@@ -394,7 +396,7 @@ function createEffects({getProject,items,build,tune,area,zoneOf,lampName,isHome,
  function updateHint(){
   const g=group(),members=g.ids.map(id=>cache.get(id)).filter(Boolean);
   let msg='';
-  if(!members.length)msg='Выберите приборы на вилле или в списке.';
+  if(!members.length)msg='Выберите приборы на объекте или в списке.';
   else if(!members.some(d=>d.on&&d.level>0&&saved[preset][zoneOf(d)][1]>0))msg='Приборы или их зоны выключены.';
   else if(g.mode==='gradient')msg=g.fixed?'Цвета закреплены за приборами.':'Цвета плавно движутся вдоль группы. Цикл задаёт время одного прохода.';
   else if(g.mode==='breath')msg=g.oneColor?'Свет плавно гаснет и разгорается.':'Один цикл — один вдох. На спаде цвет меняется на следующий.';

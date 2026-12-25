@@ -18,12 +18,17 @@ vec2 mirrored(vec2 v){return 1.-abs(fract(v*.5)*2.-1.);}
 vec3 sampleVilla(vec2 uv){return texture2D(atlas,uv/vec2(1536.,1024.)).rgb;}
 vec3 panorama(vec3 d){
  vec2 uv=vec2(.5+atan(d.z,d.x)*.159155,.5-asin(clamp(d.y,-1.,1.))*.31831);
+#ifdef SITE
+ uv.y=clamp(.5-d.y/1.28,.003,.997);
+ return texture2D(forest,uv).rgb;
+#else
  uv.y=clamp(.42+(uv.y-.5)*1.6,.003,.997);vec3 f=texture2D(forest,uv).rgb;
  float l=dot(f,vec3(.29,.58,.13));
  float sky=smoothstep(.43,.88,l);
  vec3 cool=mix(vec3(.28,.37,.49),vec3(.40,.57,.88),sky);
  vec3 v=mix(f,vec3(l),.48)*cool*twilight;
  return v+vec3(.013,.021,.034)+sky*vec3(.17,.125,.076)*max(0.,1.-d.y*2.);
+#endif
 }
 // EXTRA_LIGHTS
 vec3 glazing(int m,vec3 n,vec3 v){
@@ -66,6 +71,9 @@ vec3 siteLight(vec3 point,int materialId,float minSourceY){
   }else if(type==1){
    float s=dot(d,texelFetch(layoutMap,ivec2(2,i),0).xyz);
    l=1.37*exp(-.72*s*s-2.3*abs(d.z)-.93*abs(d.y));
+#if SITE == 3
+   if(materialId==15||materialId==1)l+=3.4*exp(-.54*s*s-1.1*abs(d.z)-1.6*abs(d.y));
+#endif
   }else if(type==2){
    vec3 dir=texelFetch(layoutMap,ivec2(2,i),0).xyz;
    float h=dot(d,dir);
@@ -93,7 +101,11 @@ void main(){
  int m=int(D.z+.5);
  if(m==13||m>=24)discard;
  if(m>=8 && m<=11 && dist<2.35+noise(gl_FragCoord.xy)*.7) discard;
+#ifdef SITE
+ if(m>=8&&m<=11&&length(P.xz)>12. && dot(normalize(view_position.xz),normalize(P.xz))>.74 && dist<19.)discard;
+#else
  if(length(P.xz)>15. && dot(normalize(view_position.xz),normalize(P.xz))>.49 && P.y>.1)discard;
+ #endif
  float jitter=noise(gl_FragCoord.xy)-.5;
  float x=abs(P.x),y=P.y,z=P.z;
  vec3 p=vec3(x,y,z);
@@ -129,20 +141,61 @@ void main(){
  float diffuse=.43+.27*n.y+.5*key;
  if(m>=8&&m<=11)diffuse=.73+.6*key;
  vec3 ambient=moon*diffuse+vec3(.028,.029,.037);
+#ifdef SITE
+ if(m==4)base=vec3(.30,.30,.31)*(.88+.24*grain);
+ ambient=vec3(.29,.334,.438)*(.64+.24*n.y+.34*key)+vec3(.074,.065,.062);
+ if(m==6||m==7)occ=.38+.62*D.w;
+ if(m==6){
+  vec3 blade=texture2D(lawn,P.xz*.31).rgb;
+  float patchTone=texture2D(lawn,P.xz*.052).g;
+  base=(vec3(.25,.42,.155)+blade*vec3(.55,.59,.43))*(.82+.43*patchTone);
+  ambient=vec3(.31,.415,.50)*(.47+.45*n.y+.37*key);
+ }
+ if(m==9||m==10)base*=1.32;
+ if(m==7)base=vec3(.29,.291,.304)*(.82+grain*.33);
+ if(m==0||m==3)base=mix(base,vec3(.88,.835,.763),.29);
+ if(m==3||m==14){
+   vec2 tile=abs(fract(coord*vec2(.79,1.22))-.5);
+   base*=1.-.18*smoothstep(.487,.499,max(tile.x,tile.y));
+ }
+ if(m==9)base*=vec3(1.08,1.13,1.23);
+ if(m==0||m==2||m==23)occ*=.63+.37*smoothstep(0.,.88,y);
+ if(m==5)ambient+=room*.41;
+#endif
  vec3 light=vec3(0.);
  // Opaque roof membranes and raised metal caps above the two soffits.
  // The lower terrace can still receive light from upstairs.
  bool deck=m==4 || (m==1 && ((y>4.03 && y<4.14) || (y>7.73 && y<7.84)));
  float floorY=deck?y-.005:-100.;
+#ifdef SITE
+ deck=m==4;
+ floorY=deck?y-.008:-100.;
+ if(!deck){
+  light+=room*(.15*exp(-.33*abs(z))+.11*exp(-.37*abs(z+7.)));
+  if(m==14||m==3)light+=water*.056;
+ }
+ light+=siteLight(P,m,floorY)+addedLight(P,n,floorY);
+#else
  if(!deck){
   light+=room*.23*exp(-.66*abs(z-.28)-.43*max(0.,y-2.));
   light+=room*.27*exp(-.62*abs(z+9.6));
  }
  if(!deck || y<7.7)light+=siteLight(P,m,floorY)+addedLight(P,n,floorY);
+#endif
  vec3 col=base*(ambient+light)*occ;
  if(m>=16 && m<=20)col=glazing(m,n,v)+light*.139;
  if(m==1||m==12||m==23)col+=panorama(reflect(-v,n))*.21*(.35+.65*abs(n.y));
+#ifdef SITE
+ if(m==21){
+  float f=abs(dot(n,v));
+  col=panorama(reflect(-v,n))*vec3(.48,.81,.99)*(.94-.35*f)+vec3(.032,.097,.124)*f+room*(.065+.071*D.w)*f+light*.44;
+ }
+ if(m==1||m==12)col+=panorama(reflect(-v,n))*.09;
+ col=mix(col,vec3(.41,.39,.51),smoothstep(25.,60.,dist)*.37);
+ if(y<-.7)col=mix(col,panorama(-v),smoothstep(.7,2.35,-y));
+#else
  col=mix(col,vec3(.073,.104,.158)*twilight,smoothstep(23.,54.,dist)*.67);
+#endif
  col=min(col,vec3(.72))+.28*(1.-exp(-max(vec3(0.),col-.72)*3.6));
  gl_FragColor=vec4(col+vec3(.009,.013,.019)+jitter*.018,1.);
 }

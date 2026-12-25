@@ -5,6 +5,11 @@ const boot=(()=>{
  const label=get('stage'), eta=get('estimate'), bar=get('bar'), stats=get('downloaded'), retry=get('retry');
  const sizes={'villa-v4.bin':12782328,'ground.bin':237596,'forest4k.jpg':4287039,'villa.png':3109953,'grass.jpg':175425,'ies.bin':1048304};
  const names={'villa-v4.bin':'Модель виллы','ground.bin':'Рельеф','forest4k.jpg':'Панорама леса','villa.png':'Материалы фасада','grass.jpg':'Ландшафт','ies.bin':'Фотометрия IES'};
+ if(customSite){
+  for(const f of ['villa-v4.bin','ground.bin','forest4k.jpg'])delete sizes[f];
+  sizes[placeId+'.mesh']=placeData.size;names[placeId+'.mesh']='Модель · '+siteInfo.name;
+  sizes[placeId+'.jpg']=placeData.sky;names[placeId+'.jpg']='Панорама';
+ }
  const files=Object.keys(sizes),total=Object.values(sizes).reduce((a,b)=>a+b,0);
  const loaded={},tasks={},pending=new Set(files),controller=new AbortController();
  let bytes=0,last=start,ended=false,finished=false,speed=0,prev=0,stamp=start,timer,warming=true;
