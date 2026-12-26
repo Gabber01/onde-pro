@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#101214">
+<title>Вилла Олива · Onde Light</title>
+<link rel="icon" href="../logo.svg">
+<link rel="preload" as="image" href="oliva.webp">
+<link rel="stylesheet" href="app.css">
+<script src="light.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+ <img class="brand" src="../logo.svg" alt="Onde Light">
+ <span id="place">Вилла Олива</span>
+ <nav aria-label="Управление">
+  <button data-tab="home"><i data-icon="home"></i>Обзор</button>
+  <button data-tab="scenes"><i data-icon="stack"></i>Сценарии</button>
+  <button data-tab="schedule"><i data-icon="calendar"></i>Расписание</button>
+ </nav>
+ <button class="settings" aria-label="Настройки демо" title="Настройки демо"><span>Демо</span><i data-icon="gear"></i></button>
+</header>
+<main>
+ <section class="stage" aria-label="Предпросмотр света на вилле">
+  <div id="view"><img src="oliva.webp" alt="Вилла Олива с видом на сад и бассейн" id="photo"><canvas id="lights" aria-hidden="true"></canvas></div>
+  <div class="caption">
+   <div><div id="sceneId"></div><h1 id="now" aria-live="polite"></h1></div>
+   <button id="expand" aria-label="На весь экран" title="На весь экран"></button>
+  </div>
+  <div id="quick" aria-label="Быстрый выбор сцены"></div>
+ </section>
+ <section id="panel" aria-label="Управление светом">
+  <div id="home">
+   <div class="heading">
+    <div><h2>Зоны света</h2><p id="count"></p></div>
+    <button id="master"><i data-icon="power"></i><span></span></button>
+   </div>
+   <div id="zones"></div>
+   <button id="next" data-tab="schedule"></button>
+  </div>
+  <div id="scenes" hidden></div>
+  <div id="schedule" hidden></div>
+ </section>
+</main>
+<dialog id="dlg" aria-labelledby="dlgTitle"><form id="editor"><div class="heading"><h2 id="dlgTitle"></h2><button type="button" id="close" aria-label="Закрыть"><i data-icon="x"></i></button></div><div id="fields"></div></form></dialog>
+</body>
+</html>
